@@ -1,0 +1,138 @@
+package com.rushikesh.eva.ui
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.rushikesh.eva.assistant.PendingScreenContext
+import com.rushikesh.eva.config.Persona
+import com.rushikesh.eva.voice.CallStatus
+import com.rushikesh.eva.voice.LiveKitVoiceManager
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+    private var showSettings by mutableStateOf(false)
+    private var showCallScreen by mutableStateOf(false)
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestRuntimePermissions()
+        handleLaunchIntent(intent)
+
+        setContent {
+            val uiState by vm.uiState.collectAsState()
+            val callState by vm.callState.collectAsState()
+            val playingTtsId by vm.playingTtsId.collectAsState()
+
+            LaunchedEffect(uiState.statusToast) {
+                uiState.statusToast?.let {
+                    Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+                    vm.clearToast()
+                }
+            }
+
+            LaunchedEffect(callState.status) {
+                if (callState.status == CallStatus.IDLE) {
+                    showCallScreen = false
+                }
+            }
+
+            EvaTheme(persona = uiState.persona) {
+                when {
+                    showCallScreen && callState.status != CallStatus.IDLE -> VoiceCallScreen(
+                        callState = callState,
+                        onToggleMute = { LiveKitVoiceManager.toggleMute() },
+                        onToggleMicMode = { LiveKitVoiceManager.toggleMicMode() },
+                        onCycleAudioRoute = { LiveKitVoiceManager.cycleAudioRoute(this@MainActivity) },
+                        onSendVision = { bmp -> vm.sendCallVisionBitmap(bmp) },
+                        onMinimize = { showCallScreen = false },
+                        onEndCall = {
+                            LiveKitVoiceManager.endCall(this@MainActivity)
+                            showCallScreen = false
+                        },
+                        onRetryCall = { vm.startVoiceCall(callState.persona) }
+                    )
+
+                    showSettings -> SettingsScreen(
+                        uiState = uiState,
+                        onBack = { showSettings = false },
+                        onSave = { vm.saveSettings(it) },
+                        onCheckHealth = { vm.checkServerHealth() },
+                        onClearChat = { vm.clearCurrentChat() }
+                    )
+
+                    else -> ChatScreen(
+                        uiState = uiState,
+                        callState = callState,
+                        playingTtsId = playingTtsId,
+                        onSelectPersona = { vm.selectPersona(it) },
+                        onSend = { vm.sendMessage(it) },
+                        onRetry = { vm.retryErrorMessage(it) },
+                        onToggleTts = { vm.toggleTts(it) },
+                        onAttachBitmap = { vm.attachBitmap(it) },
+                        onAttachUri = { vm.attachUri(it) },
+                        onClearAttachment = { vm.clearAttachment() },
+                        onToggleImageGen = { vm.toggleImageGenMode() },
+                        onSaveImage = { vm.saveRemoteImage(it) },
+                        onSyncHoncho = { vm.syncHonchoNow() },
+                        onStartVoiceCall = {
+                            vm.startVoiceCall()
+                            showCallScreen = true
+                        },
+                        onOpenCallScreen = { showCallScreen = true },
+                        onOpenSettings = { showSettings = true }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val personaArg = intent.getStringExtra("persona")
+        if (!personaArg.isNullOrBlank()) {
+            vm.selectPersona(Persona.fromId(personaArg))
+        }
+        if (intent.getBooleanExtra("start_call", false)) {
+            intent.removeExtra("start_call")
+            val target = Persona.fromId(personaArg ?: vm.uiState.value.persona.id)
+            val visionB64 = PendingScreenContext.consumeVisionImage()
+            vm.startVoiceCall(target, pendingVisionB64 = visionB64)
+            showCallScreen = true
+        }
+    }
+
+    private fun requestRuntimePermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionLauncher.launch(perms.toTypedArray())
+    }
+}
