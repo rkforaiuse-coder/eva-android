@@ -144,9 +144,12 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             out.add(MdBlock.Table(header, rows))
             continue
         }
-        dividerRegex.matchEntire(trimmed)?.let { out.add(MdBlock.Divider); i++; continue }
-        headingRegex.matchEntire(trimmed)?.let { m ->
-            out.add(MdBlock.Heading(m.groupValues[1].length, m.groupValues[2])); i++; continue
+        if (dividerRegex.matches(trimmed)) {
+            out.add(MdBlock.Divider); i++; continue
+        }
+        val hMatch = headingRegex.matchEntire(trimmed)
+        if (hMatch != null) {
+            out.add(MdBlock.Heading(hMatch.groupValues[1].length, hMatch.groupValues[2])); i++; continue
         }
         if (trimmed.startsWith(">")) {
             val qLines = mutableListOf<String>()
@@ -155,9 +158,13 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             }
             out.add(MdBlock.Quote(qLines.joinToString("\n"))); continue
         }
-        bulletRegex.matchEntire(trimmed)?.let { m -> out.add(MdBlock.Bullet(m.groupValues[1])); i++; continue }
-        numberedRegex.matchEntire(trimmed)?.let { m ->
-            out.add(MdBlock.Numbered(m.groupValues[1], m.groupValues[2])); i++; continue
+        val bMatch = bulletRegex.matchEntire(trimmed)
+        if (bMatch != null) {
+            out.add(MdBlock.Bullet(bMatch.groupValues[1])); i++; continue
+        }
+        val nMatch = numberedRegex.matchEntire(trimmed)
+        if (nMatch != null) {
+            out.add(MdBlock.Numbered(nMatch.groupValues[1], nMatch.groupValues[2])); i++; continue
         }
         val pLines = mutableListOf(line)
         i++
