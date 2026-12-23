@@ -1,8 +1,15 @@
 package com.rushikesh.eva.ui
 
 import android.app.Application
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushikesh.eva.audio.TtsAudioPlayer
@@ -10,28 +17,41 @@ import com.rushikesh.eva.config.AppSettings
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.data.ChatDbHelper
 import com.rushikesh.eva.data.ChatMessage
+import com.rushikesh.eva.data.ChatSession
 import com.rushikesh.eva.data.ImageUtils
 import com.rushikesh.eva.data.SettingsStore
 import com.rushikesh.eva.network.EvaApiClient
 import com.rushikesh.eva.network.HonchoClient
 import com.rushikesh.eva.voice.LiveKitVoiceManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 data class PendingAttachment(
-    val preview: Bitmap,
-    val base64: String
+    val preview: Bitmap? = null,
+    val base64: String? = null,
+    val fileName: String? = null,
+    val textContent: String? = null,
+    val mime: String = "image/jpeg"
 )
 
 data class MainUiState(
     val persona: Persona = Persona.EVA,
+    val sessions: List<ChatSession> = emptyList(),
+    val activeSessionId: String = "",
+    val activeSessionTitle: String = "New Chat",
+    val sessionSearch: String = "",
+    val draftText: String = "",
     val messages: List<ChatMessage> = emptyList(),
+    val galleryItems: List<ChatMessage> = emptyList(),
+    val memorySummary: String = "",
+    val isLoadingMemory: Boolean = false,
     val isSending: Boolean = false,
     val isSyncingHoncho: Boolean = false,
     val serverOnline: Boolean? = null,
@@ -46,10 +66,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appCtx = application.applicationContext
     private val db = ChatDbHelper(appCtx)
     private val settingsStore = SettingsStore(appCtx)
-    private val chatIds = mutableMapOf(
-        Persona.EVA to "android_eva_${UUID.randomUUID().toString().take(8)}",
-        Persona.GURU to "android_guru_${UUID.randomUUID().toString().take(8)}"
-    )
+    private var sendJob: Job? = null
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -58,238 +75,557 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val playingTtsId = TtsAudioPlayer.playingId
 
     init {
+        LiveKitVoiceManager.setTranscriptListener { sid, role, text, imageUrl ->
+            val targetSid = sid.ifBlank { _uiState.value.activeSessionId }
+            if (targetSid.isNotBlank() && (role == "user" || role == "assistant")) {
+                val msg = ChatMessage(
+                    persona = Persona.EVA.id,
+                    role = role,
+                    text = text,
+                    imageUrl = imageUrl,
+                    sessionId = targetSid,
+                    source = "live"
+                )
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { db.insertMessage(msg) }
+                    if (_uiState.value.activeSessionId == targetSid) {
+                        reloadActive(refreshSessions = true)
+                    } else {
+                        refreshSessionsOnly()
+                    }
+                    if (!imageUrl.isNullOrBlank()) refreshGallery()
+                }
+            }
+        }
         viewModelScope.launch {
             settingsStore.settingsFlow.collect { s ->
                 _uiState.update { it.copy(settings = s) }
             }
         }
-        loadLocalAndSync(Persona.EVA)
+        loadInitialSession(Persona.EVA)
         checkServerHealth()
     }
 
-    fun selectPersona(persona: Persona) {
-        if (_uiState.value.persona == persona) return
-        TtsAudioPlayer.stop()
-        _uiState.update { it.copy(persona = persona, attachment = null, imageGenMode = false) }
-        loadLocalAndSync(persona)
+    override fun onCleared() {
+        LiveKitVoiceManager.setTranscriptListener(null)
+        super.onCleared()
     }
 
-    fun clearToast() {
-        _uiState.update { it.copy(statusToast = null) }
-    }
-
-    fun toggleImageGenMode() {
-        _uiState.update { it.copy(imageGenMode = !it.imageGenMode) }
-    }
-
-    fun attachBitmap(bitmap: Bitmap) {
+    private fun loadInitialSession(persona: Persona) {
         viewModelScope.launch {
-            val (scaled, b64) = withContext(Dispatchers.Default) {
-                ImageUtils.bitmapToJpegBase64(bitmap)
-            }
-            _uiState.update { it.copy(attachment = PendingAttachment(scaled, b64), imageGenMode = false) }
-        }
-    }
-
-    fun attachUri(uri: Uri) {
-        viewModelScope.launch {
-            val pair = withContext(Dispatchers.IO) { ImageUtils.uriToJpegBase64(appCtx, uri) }
-            if (pair != null) {
-                _uiState.update { it.copy(attachment = PendingAttachment(pair.first, pair.second), imageGenMode = false) }
-            } else {
-                _uiState.update { it.copy(statusToast = "Could not load selected image") }
-            }
-        }
-    }
-
-    fun clearAttachment() {
-        _uiState.update { it.copy(attachment = null) }
-    }
-
-    fun checkServerHealth() {
-        viewModelScope.launch {
-            val s = settingsStore.current()
-            val ok = EvaApiClient.checkHealth(s.cleanWorkerUrl())
-            _uiState.update { it.copy(serverOnline = ok) }
-        }
-    }
-
-    fun syncHonchoNow() {
-        loadLocalAndSync(_uiState.value.persona)
-    }
-
-    private fun loadLocalAndSync(persona: Persona) {
-        viewModelScope.launch {
-            val local = withContext(Dispatchers.IO) { db.getMessages(persona) }
-            _uiState.update { it.copy(messages = local, isSyncingHoncho = true) }
-
-            val settings = settingsStore.current()
-            val res = HonchoClient.fetchRecentMessages(settings.cleanHonchoUrl(), persona)
-            res.onSuccess { remote ->
-                val added = withContext(Dispatchers.IO) { db.mergeHonchoMessages(persona, remote) }
-                if (added > 0 && _uiState.value.persona == persona) {
-                    val merged = withContext(Dispatchers.IO) { db.getMessages(persona) }
-                    _uiState.update { it.copy(messages = merged) }
-                }
-            }
-            _uiState.update { it.copy(isSyncingHoncho = false) }
-        }
-    }
-
-    fun sendMessage(rawText: String, retryFromErrorId: String? = null) {
-        val text = rawText.trim()
-        val stateNow = _uiState.value
-        val attach = stateNow.attachment
-        if (text.isEmpty() && attach == null) return
-        if (stateNow.isSending) return
-
-        val persona = stateNow.persona
-        val mode = if (stateNow.imageGenMode && attach == null) "image" else "chat"
-
-        viewModelScope.launch {
-            if (retryFromErrorId != null) {
-                withContext(Dispatchers.IO) { db.deleteMessage(retryFromErrorId) }
-            }
-
-            val historyBefore = withContext(Dispatchers.IO) { db.getMessages(persona) }
-            if (retryFromErrorId == null) {
-                val userMsg = ChatMessage(
-                    persona = persona.id,
-                    role = "user",
-                    text = text.ifBlank { "Ya photo madhe kay aahe te sang." },
-                    localImageB64 = attach?.base64
+            val (session, msgs, list, gallery) = withContext(Dispatchers.IO) {
+                val s = db.getOrCreateLatestSession(persona)
+                Quad(
+                    s,
+                    db.getMessagesForSession(s.id),
+                    db.getSessions(persona, _uiState.value.sessionSearch),
+                    db.getGeneratedImages(persona)
                 )
-                withContext(Dispatchers.IO) { db.insertMessage(userMsg) }
             }
-
-            val updatedList = withContext(Dispatchers.IO) { db.getMessages(persona) }
             _uiState.update {
                 it.copy(
-                    messages = updatedList,
-                    isSending = true,
+                    persona = persona,
+                    activeSessionId = session.id,
+                    activeSessionTitle = session.title,
+                    draftText = session.draftText,
+                    messages = msgs,
+                    sessions = list,
+                    galleryItems = gallery
+                )
+            }
+            syncHonchoNow(silent = true)
+        }
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    private fun reloadActive(refreshSessions: Boolean = false) {
+        val sid = _uiState.value.activeSessionId
+        val p = _uiState.value.persona
+        val q = _uiState.value.sessionSearch
+        if (sid.isBlank()) return
+        viewModelScope.launch {
+            val msgs = withContext(Dispatchers.IO) { db.getMessagesForSession(sid) }
+            val list = if (refreshSessions) withContext(Dispatchers.IO) { db.getSessions(p, q) } else _uiState.value.sessions
+            val title = list.firstOrNull { it.id == sid }?.title ?: _uiState.value.activeSessionTitle
+            _uiState.update { it.copy(messages = msgs, sessions = list, activeSessionTitle = title) }
+        }
+    }
+
+    private fun refreshSessionsOnly() {
+        val p = _uiState.value.persona
+        val q = _uiState.value.sessionSearch
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { db.getSessions(p, q) }
+            _uiState.update { it.copy(sessions = list) }
+        }
+    }
+
+    fun selectPersona(persona: Persona) {
+        if (_uiState.value.persona == persona && _uiState.value.activeSessionId.isNotBlank()) return
+        TtsAudioPlayer.stop()
+        _uiState.update { it.copy(persona = persona, attachment = null, imageGenMode = false) }
+        loadInitialSession(persona)
+    }
+
+    fun startNewSession() {
+        TtsAudioPlayer.stop()
+        viewModelScope.launch {
+            val p = _uiState.value.persona
+            val prevSid = _uiState.value.activeSessionId
+            val created = withContext(Dispatchers.IO) {
+                if (prevSid.isNotBlank()) db.saveSessionDraft(prevSid, _uiState.value.draftText)
+                db.createSession(p, "New Chat")
+            }
+            val list = withContext(Dispatchers.IO) { db.getSessions(p, "") }
+            _uiState.update {
+                it.copy(
+                    activeSessionId = created.id,
+                    activeSessionTitle = created.title,
+                    sessionSearch = "",
+                    draftText = "",
+                    messages = emptyList(),
+                    sessions = list,
                     attachment = null,
                     imageGenMode = false
                 )
             }
+        }
+    }
 
-            val settings = settingsStore.current()
-            val resp = EvaApiClient.sendChat(
-                baseUrl = settings.cleanWorkerUrl(),
-                persona = persona,
-                message = text,
-                history = historyBefore,
-                imageB64 = attach?.base64,
-                mime = "image/jpeg",
-                mode = mode
-            )
-
-            val aiMsg = if (resp.ok) {
-                ChatMessage(
-                    persona = persona.id,
-                    role = "assistant",
-                    text = resp.reply.ifBlank { resp.caption.orEmpty() },
-                    imageUrl = resp.imageUrl
-                )
-            } else {
-                ChatMessage(
-                    persona = persona.id,
-                    role = "assistant",
-                    text = resp.error ?: "Server error",
-                    isError = true
-                )
+    fun selectSession(sessionId: String) {
+        if (sessionId == _uiState.value.activeSessionId) return
+        TtsAudioPlayer.stop()
+        viewModelScope.launch {
+            val p = _uiState.value.persona
+            val prevSid = _uiState.value.activeSessionId
+            val prevDraft = _uiState.value.draftText
+            val (msgs, list) = withContext(Dispatchers.IO) {
+                if (prevSid.isNotBlank()) db.saveSessionDraft(prevSid, prevDraft)
+                Pair(db.getMessagesForSession(sessionId), db.getSessions(p, _uiState.value.sessionSearch))
             }
-            withContext(Dispatchers.IO) { db.insertMessage(aiMsg) }
-            val finalMsgs = withContext(Dispatchers.IO) { db.getMessages(persona) }
+            val target = list.firstOrNull { it.id == sessionId }
             _uiState.update {
                 it.copy(
-                    messages = if (it.persona == persona) finalMsgs else it.messages,
-                    isSending = false,
-                    serverOnline = if (resp.ok) true else it.serverOnline
+                    activeSessionId = sessionId,
+                    activeSessionTitle = target?.title ?: "Chat",
+                    draftText = target?.draftText.orEmpty(),
+                    messages = msgs,
+                    sessions = list,
+                    attachment = null,
+                    imageGenMode = false
                 )
             }
         }
     }
 
+    fun saveDraft(text: String) {
+        _uiState.update { it.copy(draftText = text) }
+        val sid = _uiState.value.activeSessionId
+        if (sid.isNotBlank()) {
+            viewModelScope.launch(Dispatchers.IO) { db.saveSessionDraft(sid, text) }
+        }
+    }
+
+    fun updateSessionSearch(query: String) {
+        _uiState.update { it.copy(sessionSearch = query) }
+        refreshSessionsOnly()
+    }
+
+    fun renameSession(sessionId: String, title: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.renameSession(sessionId, title) }
+            val list = withContext(Dispatchers.IO) { db.getSessions(_uiState.value.persona, _uiState.value.sessionSearch) }
+            _uiState.update {
+                it.copy(
+                    sessions = list,
+                    activeSessionTitle = if (it.activeSessionId == sessionId) title.trim().take(60) else it.activeSessionTitle
+                )
+            }
+        }
+    }
+
+    fun togglePinSession(sessionId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.togglePinSession(sessionId, pinned) }
+            refreshSessionsOnly()
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            val p = _uiState.value.persona
+            val wasActive = sessionId == _uiState.value.activeSessionId
+            withContext(Dispatchers.IO) { db.deleteSession(sessionId) }
+            if (wasActive) {
+                loadInitialSession(p)
+            } else {
+                val list = withContext(Dispatchers.IO) { db.getSessions(p, _uiState.value.sessionSearch) }
+                val gallery = withContext(Dispatchers.IO) { db.getGeneratedImages(p) }
+                _uiState.update { it.copy(sessions = list, galleryItems = gallery) }
+            }
+        }
+    }
+
+    fun refreshGallery() {
+        val p = _uiState.value.persona
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) { db.getGeneratedImages(p) }
+            _uiState.update { it.copy(galleryItems = items) }
+        }
+    }
+
+    fun refreshMemory() {
+        val url = _uiState.value.settings.cleanHonchoUrl()
+        val p = _uiState.value.persona
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMemory = true) }
+            val res = HonchoClient.fetchMemoryContext(url, p, tokens = 4000)
+            res.onSuccess { mem ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingMemory = false,
+                        memorySummary = mem.summary.ifBlank { "Ajun Honcho summary tayar nahiye." }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoadingMemory = false, memorySummary = "Memory load error: ${err.message}")
+                }
+            }
+        }
+    }
+
+    fun clearToast() { _uiState.update { it.copy(statusToast = null) } }
+    fun toggleImageGenMode() { _uiState.update { it.copy(imageGenMode = !it.imageGenMode) } }
+    fun clearAttachment() { _uiState.update { it.copy(attachment = null) } }
+
+    fun attachBitmap(bitmap: Bitmap) {
+        viewModelScope.launch {
+            val (scaled, b64) = withContext(Dispatchers.Default) { ImageUtils.bitmapToJpegBase64(bitmap) }
+            _uiState.update { it.copy(attachment = PendingAttachment(preview = scaled, base64 = b64), imageGenMode = false) }
+        }
+    }
+
+    fun attachUri(uri: Uri) { attachAnyUri(uri) }
+
+    fun attachAnyUri(uri: Uri) {
+        viewModelScope.launch {
+            val mime = appCtx.contentResolver.getType(uri).orEmpty()
+            val fileName = queryDisplayName(uri) ?: "file"
+            when {
+                mime.startsWith("image/") -> {
+                    val pair = withContext(Dispatchers.IO) { ImageUtils.uriToJpegBase64(appCtx, uri) }
+                    if (pair != null) {
+                        _uiState.update {
+                            it.copy(attachment = PendingAttachment(pair.first, pair.second, fileName = fileName), imageGenMode = false)
+                        }
+                    } else {
+                        _uiState.update { it.copy(statusToast = "Image load zali nahi") }
+                    }
+                }
+                mime == "application/pdf" || fileName.endsWith(".pdf", ignoreCase = true) -> {
+                    val pair = withContext(Dispatchers.IO) { renderPdfFirstPage(uri) }
+                    if (pair != null) {
+                        _uiState.update {
+                            it.copy(
+                                attachment = PendingAttachment(pair.first, pair.second, fileName = "$fileName (p.1)"),
+                                imageGenMode = false,
+                                statusToast = "PDF page 1 attached"
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(statusToast = "PDF read karta aala nahi") }
+                    }
+                }
+                else -> {
+                    val txt = withContext(Dispatchers.IO) {
+                        runCatching {
+                            appCtx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(12000) }
+                        }.getOrNull()
+                    }
+                    if (!txt.isNullOrBlank()) {
+                        _uiState.update {
+                            it.copy(attachment = PendingAttachment(fileName = fileName, textContent = txt, mime = mime.ifBlank { "text/plain" }), imageGenMode = false)
+                        }
+                    } else {
+                        _uiState.update { it.copy(statusToast = "File read karta aali nahi") }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        appCtx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun renderPdfFirstPage(uri: Uri): Pair<Bitmap, String>? = runCatching {
+        appCtx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                if (renderer.pageCount <= 0) return null
+                renderer.openPage(0).use { page ->
+                    val scale = (1280f / maxOf(page.width, page.height).coerceAtLeast(1)).coerceAtMost(2f)
+                    val w = (page.width * scale).toInt().coerceAtLeast(1)
+                    val h = (page.height * scale).toInt().coerceAtLeast(1)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    Canvas(bmp).drawColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    ImageUtils.bitmapToJpegBase64(bmp)
+                }
+            }
+        }
+    }.getOrNull()
+
+    fun checkServerHealth() {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            val ok = EvaApiClient.checkHealth(url)
+            _uiState.update { it.copy(serverOnline = ok) }
+        }
+    }
+
+    fun syncHonchoNow(silent: Boolean = false) {
+        val st = _uiState.value
+        if (st.isSyncingHoncho) return
+        val url = st.settings.cleanHonchoUrl()
+        val p = st.persona
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncingHoncho = true) }
+            val res = HonchoClient.fetchMemoryContext(url, p, tokens = 3000)
+            res.onSuccess { mem ->
+                val historySid = db.defaultSessionId(p)
+                val added = withContext(Dispatchers.IO) { db.mergeHonchoMessages(p, mem.messages, historySid) }
+                val list = withContext(Dispatchers.IO) { db.getSessions(p, _uiState.value.sessionSearch) }
+                _uiState.update {
+                    it.copy(
+                        isSyncingHoncho = false,
+                        sessions = list,
+                        memorySummary = mem.summary.ifBlank { it.memorySummary },
+                        statusToast = if (!silent) "Synced ($added new)" else null
+                    )
+                }
+                if (_uiState.value.activeSessionId == historySid || added > 0) reloadActive()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isSyncingHoncho = false,
+                        statusToast = if (!silent) "Honcho sync failed: ${err.message}" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopGenerating() {
+        sendJob?.cancel()
+        sendJob = null
+        _uiState.update { it.copy(isSending = false, statusToast = "Stopped") }
+    }
+
+    fun sendMessage(rawText: String, retryFromErrorId: String? = null) {
+        val st = _uiState.value
+        val att = if (retryFromErrorId == null) st.attachment else null
+        val displayMsg = rawText.trim().ifBlank { if (att?.fileName != null) "Analyze ${att.fileName}" else "" }
+        if (displayMsg.isBlank() && att?.base64 == null) return
+
+        val sid = st.activeSessionId.ifBlank { db.defaultSessionId(st.persona) }
+        val apiMsg = if (!att?.textContent.isNullOrBlank()) {
+            "$displayMsg\n\n[Attached file: ${att?.fileName}]\n${att?.textContent}"
+        } else displayMsg
+        val mode = if (st.imageGenMode) "image" else "chat"
+        val userMsg = if (retryFromErrorId == null) {
+            ChatMessage(
+                persona = st.persona.id,
+                role = "user",
+                text = displayMsg,
+                localImageB64 = att?.base64,
+                sessionId = sid
+            )
+        } else null
+
+        sendJob?.cancel()
+        sendJob = viewModelScope.launch {
+            val historyBefore = withContext(Dispatchers.IO) {
+                if (retryFromErrorId != null) db.deleteMessage(retryFromErrorId)
+                userMsg?.let { db.insertMessage(it) }
+                db.saveSessionDraft(sid, "")
+                db.getMessagesForSession(sid).filter { !it.isError }
+            }
+            _uiState.update {
+                it.copy(
+                    isSending = true,
+                    attachment = null,
+                    imageGenMode = false,
+                    draftText = ""
+                )
+            }
+            reloadActive(refreshSessions = true)
+
+            try {
+                val resp = EvaApiClient.sendChat(
+                    baseUrl = st.settings.cleanWorkerUrl(),
+                    persona = st.persona,
+                    message = apiMsg,
+                    history = historyBefore.dropLast(if (userMsg != null) 1 else 0),
+                    imageB64 = att?.base64,
+                    mime = att?.mime ?: "image/jpeg",
+                    mode = mode
+                )
+                if (resp.ok) {
+                    val replyMsg = ChatMessage(
+                        persona = st.persona.id,
+                        role = "assistant",
+                        text = resp.reply.ifBlank { resp.caption.orEmpty() },
+                        imageUrl = resp.imageUrl,
+                        sessionId = sid
+                    )
+                    withContext(Dispatchers.IO) { db.insertMessage(replyMsg) }
+                    _uiState.update { it.copy(isSending = false, serverOnline = true) }
+                    reloadActive(refreshSessions = true)
+                    if (!resp.imageUrl.isNullOrBlank()) refreshGallery()
+                } else {
+                    val errMsg = ChatMessage(
+                        persona = st.persona.id,
+                        role = "assistant",
+                        text = friendlyError(resp.error ?: "Server error"),
+                        isError = true,
+                        sessionId = sid
+                    )
+                    withContext(Dispatchers.IO) { db.insertMessage(errMsg) }
+                    _uiState.update { it.copy(isSending = false, serverOnline = false) }
+                    reloadActive()
+                }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(isSending = false) }
+            }
+        }
+    }
+
+    private fun friendlyError(raw: String): String = when {
+        raw.contains("reset", ignoreCase = true) || raw.contains("ECONNREFUSED", ignoreCase = true) ->
+            "Connection reset — Tailscale VPN ON aahe ka ani Settings madhe HTTPS URL save aahe ka check kar."
+        raw.contains("timeout", ignoreCase = true) || raw.contains("UnknownHost", ignoreCase = true) ->
+            "Server reach hot nahiye — Tailscale ON karun punha try kar."
+        else -> raw
+    }
+
     fun retryErrorMessage(errorMsg: ChatMessage) {
-        val msgs = _uiState.value.messages
-        val idx = msgs.indexOfFirst { it.id == errorMsg.id }
-        val prevUser = msgs.take(idx.coerceAtLeast(0)).lastOrNull { it.role == "user" }
-        if (prevUser != null) {
-            sendMessage(prevUser.text, retryFromErrorId = errorMsg.id)
+        val prevUser = _uiState.value.messages
+            .takeWhile { it.id != errorMsg.id }
+            .lastOrNull { it.role == "user" }
+        if (prevUser != null) sendMessage(prevUser.text, retryFromErrorId = errorMsg.id)
+    }
+
+    fun editAndResend(msg: ChatMessage, newText: String) {
+        val clean = newText.trim()
+        val sid = _uiState.value.activeSessionId
+        if (clean.isBlank() || sid.isBlank()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.deleteMessagesFrom(sid, msg.id) }
+            reloadActive()
+            sendMessage(clean)
+        }
+    }
+
+    fun regenerateFrom(assistantMsg: ChatMessage) {
+        val sid = _uiState.value.activeSessionId
+        val prevUser = _uiState.value.messages
+            .takeWhile { it.id != assistantMsg.id }
+            .lastOrNull { it.role == "user" } ?: return
+        if (sid.isBlank()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.deleteMessagesFrom(sid, assistantMsg.id) }
+            reloadActive()
+            sendMessage(prevUser.text, retryFromErrorId = assistantMsg.id)
         }
     }
 
     fun toggleTts(msg: ChatMessage) {
-        if (TtsAudioPlayer.playingId.value == msg.id) {
-            TtsAudioPlayer.stop()
-            return
-        }
+        if (playingTtsId.value == msg.id) { TtsAudioPlayer.stop(); return }
+        val st = _uiState.value
+        val voice = st.settings.voiceFor(st.persona)
         viewModelScope.launch {
             _uiState.update { it.copy(ttsLoadingId = msg.id) }
-            val settings = settingsStore.current()
-            val persona = Persona.fromId(msg.persona)
-            val res = EvaApiClient.fetchTts(
-                baseUrl = settings.cleanWorkerUrl(),
-                text = msg.text,
-                persona = persona,
-                voice = settings.voiceFor(persona)
-            )
+            val res = EvaApiClient.fetchTts(st.settings.cleanWorkerUrl(), cleanEvaText(msg.text), st.persona, voice)
             _uiState.update { it.copy(ttsLoadingId = null) }
             res.onSuccess { bytes ->
                 TtsAudioPlayer.play(appCtx, msg.id, bytes) { err ->
                     _uiState.update { it.copy(statusToast = err) }
                 }
             }.onFailure { err ->
-                _uiState.update { it.copy(statusToast = err.message ?: "TTS error") }
+                _uiState.update { it.copy(statusToast = "TTS failed: ${err.message}") }
             }
         }
     }
 
     fun saveRemoteImage(url: String) {
         viewModelScope.launch {
-            val dl = EvaApiClient.downloadBytes(url)
-            dl.onSuccess { bytes ->
-                val saved = withContext(Dispatchers.IO) {
-                    ImageUtils.saveImageToGallery(appCtx, bytes, _uiState.value.persona.displayName)
-                }
-                _uiState.update {
-                    it.copy(statusToast = saved.getOrElse { e -> e.message ?: "Save failed" })
-                }
-            }.onFailure { e ->
-                _uiState.update { it.copy(statusToast = e.message ?: "Download failed") }
+            val res = EvaApiClient.downloadBytes(url)
+            res.onSuccess { bytes ->
+                val ok = withContext(Dispatchers.IO) { saveBytesToGallery(bytes, "Eva") }
+                _uiState.update { it.copy(statusToast = if (ok) "Saved to Gallery (Pictures/Eva)" else "Save failed") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusToast = "Download failed: ${err.message}") }
             }
         }
     }
+
+    private fun saveBytesToGallery(bytes: ByteArray, prefix: String): Boolean = runCatching {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Eva")
+        }
+        val resolver = appCtx.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+        true
+    }.getOrDefault(false)
 
     fun startVoiceCall(persona: Persona = _uiState.value.persona, pendingVisionB64: String? = null) {
-        val chatId = chatIds[persona] ?: "android_${persona.id}"
+        val sid = _uiState.value.activeSessionId.ifBlank { db.defaultSessionId(persona) }
         viewModelScope.launch {
-            val hist = withContext(Dispatchers.IO) { db.getMessages(persona) }
-            LiveKitVoiceManager.startCall(appCtx, persona, chatId, hist, pendingVisionB64)
+            val hist = withContext(Dispatchers.IO) { db.getMessagesForSession(sid) }
+            LiveKitVoiceManager.startCall(appCtx, persona, sid, hist, pendingVisionB64)
         }
     }
 
-    fun sendCallVisionBitmap(bitmap: Bitmap) {
+    fun sendVoiceCallText(text: String) { LiveKitVoiceManager.sendUserText(text) }
+
+    fun setLiveVoice(voice: String) {
+        LiveKitVoiceManager.setVoice(voice)
+        viewModelScope.launch {
+            val updated = _uiState.value.settings.copy(evaVoice = voice)
+            settingsStore.update(updated)
+        }
+    }
+
+    fun sendCallVisionBitmap(bitmap: Bitmap, quiet: Boolean = true) {
         viewModelScope.launch {
             val (_, b64) = withContext(Dispatchers.Default) {
-                ImageUtils.bitmapToJpegBase64(bitmap, maxDim = 1024, quality = 75)
+                ImageUtils.bitmapToJpegBase64(bitmap, maxDim = 960, quality = 70)
             }
-            LiveKitVoiceManager.sendVision(b64, mode = "camera")
+            LiveKitVoiceManager.sendVision(b64, mode = "camera", quiet = quiet)
         }
     }
 
     fun clearCurrentChat() {
-        val p = _uiState.value.persona
+        val sid = _uiState.value.activeSessionId
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { db.clearPersona(p) }
-            _uiState.update { it.copy(messages = emptyList(), statusToast = "${p.displayName} local chat cleared") }
+            if (sid.isNotBlank()) withContext(Dispatchers.IO) { db.clearSession(sid) }
+            reloadActive(refreshSessions = true)
+            refreshGallery()
+            _uiState.update { it.copy(statusToast = "Current chat cleared") }
         }
     }
 
     fun saveSettings(updated: AppSettings) {
         viewModelScope.launch {
             settingsStore.update(updated)
-            _uiState.update { it.copy(statusToast = "Settings saved") }
+            _uiState.update { it.copy(settings = updated, statusToast = "Settings saved") }
             checkServerHealth()
         }
     }

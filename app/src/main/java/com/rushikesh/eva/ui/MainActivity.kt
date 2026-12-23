@@ -38,7 +38,6 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = oledBg
 
         requestRuntimePermissions()
-        vm.selectPersona(Persona.EVA)
         handleLaunchIntent(intent)
 
         setContent {
@@ -65,9 +64,14 @@ class MainActivity : ComponentActivity() {
                     showCallScreen && callState.status != CallStatus.IDLE -> VoiceCallScreen(
                         callState = callState,
                         onToggleMute = { LiveKitVoiceManager.toggleMute() },
+                        onToggleSleep = { LiveKitVoiceManager.toggleSleep() },
+                        onInterrupt = { LiveKitVoiceManager.interruptAi() },
+                        onToggleEchoGuard = { LiveKitVoiceManager.toggleEchoGuard() },
                         onToggleMicMode = { LiveKitVoiceManager.toggleMicMode() },
+                        onSelectVoice = { vm.setLiveVoice(it) },
                         onCycleAudioRoute = { LiveKitVoiceManager.cycleAudioRoute(this@MainActivity) },
-                        onSendVision = { bmp -> vm.sendCallVisionBitmap(bmp) },
+                        onSendText = { vm.sendVoiceCallText(it) },
+                        onSendVision = { bmp, quiet -> vm.sendCallVisionBitmap(bmp, quiet) },
                         onMinimize = { showCallScreen = false },
                         onEndCall = {
                             ScreenShareService.stop(this@MainActivity)
@@ -89,21 +93,38 @@ class MainActivity : ComponentActivity() {
                         uiState = uiState,
                         callState = callState,
                         playingTtsId = playingTtsId,
-                        onSelectPersona = { vm.selectPersona(Persona.EVA) },
+                        onNewSession = { vm.startNewSession() },
+                        onSelectSession = { vm.selectSession(it) },
+                        onSearchSessions = { vm.updateSessionSearch(it) },
+                        onRenameSession = { sid, title -> vm.renameSession(sid, title) },
+                        onTogglePinSession = { sid, pinned -> vm.togglePinSession(sid, pinned) },
+                        onDeleteSession = { vm.deleteSession(it) },
+                        onDraftChange = { vm.saveDraft(it) },
                         onSend = { vm.sendMessage(it) },
+                        onStopGenerating = { vm.stopGenerating() },
                         onRetry = { vm.retryErrorMessage(it) },
+                        onEditAndResend = { msg, txt -> vm.editAndResend(msg, txt) },
+                        onRegenerate = { vm.regenerateFrom(it) },
                         onToggleTts = { vm.toggleTts(it) },
                         onAttachBitmap = { vm.attachBitmap(it) },
-                        onAttachUri = { vm.attachUri(it) },
+                        onAttachAnyUri = { vm.attachAnyUri(it) },
                         onClearAttachment = { vm.clearAttachment() },
                         onToggleImageGen = { vm.toggleImageGenMode() },
                         onSaveImage = { vm.saveRemoteImage(it) },
                         onSyncHoncho = { vm.syncHonchoNow() },
+                        onRefreshGallery = { vm.refreshGallery() },
+                        onRefreshMemory = { vm.refreshMemory() },
+                        onCheckHealth = { vm.checkServerHealth() },
                         onStartVoiceCall = {
                             vm.startVoiceCall(Persona.EVA)
                             showCallScreen = true
                         },
                         onOpenCallScreen = { showCallScreen = true },
+                        onEndCall = {
+                            ScreenShareService.stop(this@MainActivity)
+                            LiveKitVoiceManager.endCall(this@MainActivity)
+                            showCallScreen = false
+                        },
                         onOpenSettings = { showSettings = true }
                     )
                 }
@@ -119,7 +140,6 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
-        vm.selectPersona(Persona.EVA)
         if (intent.getBooleanExtra("start_call", false)) {
             intent.removeExtra("start_call")
             val visionB64 = PendingScreenContext.consumeVisionImage()
@@ -129,16 +149,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestRuntimePermissions() {
-        val perms = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         permissionLauncher.launch(perms.toTypedArray())
     }
 }

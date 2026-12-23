@@ -6,6 +6,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.rushikesh.eva.audio.TtsAudioPlayer
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.data.ChatMessage
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 enum class CallStatus { IDLE, CONNECTING, CONNECTED, RECONNECTING, ERROR }
 enum class AudioOutputRoute(val label: String) {
@@ -35,29 +38,55 @@ enum class AudioOutputRoute(val label: String) {
     EARPIECE("Earpiece")
 }
 
+data class CallTranscriptItem(
+    val id: String = UUID.randomUUID().toString(),
+    val role: String, // "user", "assistant", "sys"
+    val text: String,
+    val imageUrl: String? = null,
+    val tsMs: Long = System.currentTimeMillis()
+)
+
 data class VoiceCallState(
     val status: CallStatus = CallStatus.IDLE,
     val persona: Persona = Persona.EVA,
+    val sessionId: String = "",
     val isMuted: Boolean = false,
+    val isSleeping: Boolean = false,
+    val echoGuard: Boolean = true,
     val micMode: String = "strict",
+    val currentVoice: String = Persona.EVA.defaultVoice,
     val audioRoute: AudioOutputRoute = AudioOutputRoute.AUTO_BT,
     val userSpeaking: Boolean = false,
     val aiSpeaking: Boolean = false,
+    val liveState: String = "idle",
+    val micDead: Boolean = false,
     val connectedAtMs: Long = 0L,
     val visionStatus: String? = null,
+    val liveCaption: String = "",
+    val transcripts: List<CallTranscriptItem> = emptyList(),
     val statusText: String = "",
     val error: String? = null
 )
 
 object LiveKitVoiceManager {
+    val AVAILABLE_VOICES = listOf("Aoede", "Kore", "Leda", "Zephyr", "Puck", "Charon", "Fenrir", "Orus")
+
+    private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var room: Room? = null
     private var connectJob: Job? = null
     private var eventJob: Job? = null
+    private var visionClearJob: Job? = null
     private var currentWorkerUrl: String = ""
+    private var wasMutedBeforeSleep: Boolean = false
+    private var transcriptListener: ((sessionId: String, role: String, text: String, imageUrl: String?) -> Unit)? = null
 
     private val _state = MutableStateFlow(VoiceCallState())
     val state: StateFlow<VoiceCallState> = _state.asStateFlow()
+
+    fun setTranscriptListener(listener: ((sessionId: String, role: String, text: String, imageUrl: String?) -> Unit)?) {
+        transcriptListener = listener
+    }
 
     fun startCall(
         context: Context,
@@ -69,10 +98,12 @@ object LiveKitVoiceManager {
         val appCtx = context.applicationContext
         TtsAudioPlayer.stop()
         cleanupRoomOnly()
+        wasMutedBeforeSleep = false
 
         _state.value = VoiceCallState(
             status = CallStatus.CONNECTING,
             persona = persona,
+            sessionId = chatId,
             statusText = "Connecting to ${persona.displayName}..."
         )
 
@@ -88,6 +119,7 @@ object LiveKitVoiceManager {
                 val baseUrl = settings.cleanWorkerUrl()
                 currentWorkerUrl = baseUrl
                 val voice = settings.voiceFor(persona)
+                _state.update { it.copy(currentVoice = voice) }
 
                 val tokenRes = EvaApiClient.fetchLiveKitToken(
                     baseUrl = baseUrl,
@@ -112,14 +144,17 @@ object LiveKitVoiceManager {
                                     it.copy(
                                         userSpeaking = userSpk,
                                         aiSpeaking = aiSpk,
+                                        micDead = if (userSpk) false else it.micDead,
                                         statusText = when {
-                                            aiSpk -> "${persona.displayName} is speaking..."
-                                            userSpk -> "Listening..."
+                                            it.isSleeping -> "Paused (Hold) • Tap Resume"
+                                            aiSpk -> "${persona.displayName} boltey..."
+                                            userSpk -> "Aikatey..."
                                             else -> "Connected • Live"
                                         }
                                     )
                                 }
                             }
+                            is RoomEvent.DataReceived -> handleDataPacket(event.data)
                             is RoomEvent.Reconnecting -> {
                                 _state.update { it.copy(status = CallStatus.RECONNECTING, statusText = "Reconnecting...") }
                             }
@@ -127,9 +162,7 @@ object LiveKitVoiceManager {
                                 _state.update { it.copy(status = CallStatus.CONNECTED, statusText = "Connected • Live") }
                             }
                             is RoomEvent.Disconnected -> {
-                                if (_state.value.status != CallStatus.IDLE) {
-                                    endCall(appCtx)
-                                }
+                                if (_state.value.status != CallStatus.IDLE) endCall(appCtx)
                             }
                             else -> Unit
                         }
@@ -144,6 +177,8 @@ object LiveKitVoiceManager {
                         status = CallStatus.CONNECTED,
                         connectedAtMs = System.currentTimeMillis(),
                         isMuted = false,
+                        isSleeping = false,
+                        micDead = false,
                         statusText = "Connected • Live",
                         error = null
                     )
@@ -169,12 +204,132 @@ object LiveKitVoiceManager {
         }
     }
 
+    private fun handleDataPacket(data: ByteArray) {
+        val raw = runCatching { String(data, Charsets.UTF_8) }.getOrNull() ?: return
+        val obj = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull() ?: return
+        val type = obj.get("type")?.takeIf { !it.isJsonNull }?.asString ?: return
+
+        when (type) {
+            "state" -> {
+                val st = obj.get("state")?.takeIf { !it.isJsonNull }?.asString ?: return
+                _state.update { it.copy(liveState = st) }
+            }
+            "transcript" -> {
+                val role = obj.get("role")?.takeIf { !it.isJsonNull }?.asString ?: "sys"
+                val text = obj.get("text")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                if (text.isBlank()) return
+                appendTranscript(role, text, null)
+                if (role == "sys") {
+                    _state.update { it.copy(statusText = text) }
+                } else {
+                    transcriptListener?.invoke(_state.value.sessionId, role, text, null)
+                }
+            }
+            "sys" -> {
+                val text = obj.get("text")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                if (text.isBlank()) return
+                appendTranscript("sys", text, null)
+                _state.update { it.copy(statusText = text) }
+            }
+            "image" -> {
+                val url = obj.get("url")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                val caption = obj.get("caption")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                if (url.isBlank()) return
+                val fullUrl = if (url.startsWith("http")) url else "$currentWorkerUrl${if (url.startsWith("/")) url else "/$url"}"
+                val label = caption.ifBlank { "Image ready!" }
+                appendTranscript("assistant", label, fullUrl)
+                transcriptListener?.invoke(_state.value.sessionId, "assistant", label, fullUrl)
+            }
+            "mic_dead" -> {
+                _state.update {
+                    it.copy(micDead = true, statusText = "Mic audio silent — toggle Mic to reset")
+                }
+            }
+        }
+    }
+
+    private fun appendTranscript(role: String, text: String, imageUrl: String?) {
+        val now = System.currentTimeMillis()
+        _state.update { st ->
+            val last = st.transcripts.lastOrNull()
+            if (last != null && last.role == role && last.text == text && last.imageUrl == imageUrl && (now - last.tsMs) < 4000L) {
+                return@update st
+            }
+            val nextList = (st.transcripts + CallTranscriptItem(role = role, text = text, imageUrl = imageUrl, tsMs = now)).takeLast(60)
+            st.copy(
+                transcripts = nextList,
+                liveCaption = if (role == "user" || role == "assistant") text else st.liveCaption
+            )
+        }
+    }
+
+    private fun sendControl(payload: JsonObject) {
+        val r = room ?: return
+        val bytes = gson.toJson(payload).toByteArray(Charsets.UTF_8)
+        scope.launch {
+            runCatching { r.localParticipant.publishData(bytes) }
+        }
+    }
+
+    fun sendUserText(rawText: String) {
+        val text = rawText.trim()
+        if (text.isBlank() || _state.value.status != CallStatus.CONNECTED) return
+        appendTranscript("user", text, null)
+        transcriptListener?.invoke(_state.value.sessionId, "user", text, null)
+        sendControl(JsonObject().apply {
+            addProperty("type", "user_text")
+            addProperty("text", text)
+        })
+    }
+
+    fun toggleSleep() {
+        val r = room ?: return
+        val nextSleep = !_state.value.isSleeping
+        sendControl(JsonObject().apply {
+            addProperty("type", if (nextSleep) "sleep" else "wake")
+        })
+        scope.launch {
+            if (nextSleep) {
+                wasMutedBeforeSleep = _state.value.isMuted
+                runCatching { r.localParticipant.setMicrophoneEnabled(false) }
+                _state.update { it.copy(isSleeping = true, isMuted = true, statusText = "Paused (Hold) • Tap Resume") }
+            } else {
+                val keepMuted = wasMutedBeforeSleep
+                runCatching { r.localParticipant.setMicrophoneEnabled(!keepMuted) }
+                _state.update { it.copy(isSleeping = false, isMuted = keepMuted, statusText = "Connected • Live") }
+            }
+        }
+    }
+
+    fun interruptAi() {
+        sendControl(JsonObject().apply { addProperty("type", "interrupt") })
+    }
+
+    fun toggleEchoGuard() {
+        val next = !_state.value.echoGuard
+        sendControl(JsonObject().apply {
+            addProperty("type", "echo_guard")
+            addProperty("enabled", next)
+        })
+        _state.update { it.copy(echoGuard = next) }
+    }
+
+    fun setVoice(voice: String) {
+        val clean = voice.trim()
+        if (clean.isBlank() || clean == _state.value.currentVoice) return
+        sendControl(JsonObject().apply {
+            addProperty("type", "set_voice")
+            addProperty("voice", clean)
+        })
+        _state.update { it.copy(currentVoice = clean, statusText = "Switching voice to $clean...") }
+    }
+
     fun toggleMute() {
         val r = room ?: return
         val nextMute = !_state.value.isMuted
         scope.launch {
             runCatching { r.localParticipant.setMicrophoneEnabled(!nextMute) }
-            _state.update { it.copy(isMuted = nextMute) }
+            _state.update { it.copy(isMuted = nextMute, micDead = false) }
         }
     }
 
@@ -184,8 +339,7 @@ object LiveKitVoiceManager {
         val baseUrl = currentWorkerUrl
         if (baseUrl.isBlank()) return
         scope.launch {
-            val ok = EvaApiClient.setMicMode(baseUrl, persona, nextMode)
-            if (ok) {
+            if (EvaApiClient.setMicMode(baseUrl, persona, nextMode)) {
                 _state.update { it.copy(micMode = nextMode) }
             }
         }
@@ -208,12 +362,8 @@ object LiveKitVoiceManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val devices = am.availableCommunicationDevices
                 val target = when (route) {
-                    AudioOutputRoute.SPEAKER -> devices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                    }
-                    AudioOutputRoute.EARPIECE -> devices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-                    }
+                    AudioOutputRoute.SPEAKER -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                    AudioOutputRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
                     AudioOutputRoute.AUTO_BT -> devices.firstOrNull {
                         it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                             it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
@@ -228,18 +378,23 @@ object LiveKitVoiceManager {
         }
     }
 
-    fun sendVision(imageB64: String, mode: String = "camera") {
+    fun sendVision(imageB64: String, mode: String = "camera", quiet: Boolean = false) {
         val baseUrl = currentWorkerUrl
         val persona = _state.value.persona
         if (baseUrl.isBlank() || _state.value.status != CallStatus.CONNECTED) return
         scope.launch {
-            _state.update { it.copy(visionStatus = "Sending ${mode} view...") }
+            if (!quiet) _state.update { it.copy(visionStatus = "Sending $mode snapshot...") }
             val ok = EvaApiClient.sendVisionFrame(baseUrl, persona, imageB64, "image/jpeg", mode)
-            _state.update {
-                it.copy(visionStatus = if (ok) "${persona.displayName} sees your $mode" else "Vision send failed")
+            if (!quiet || !ok) {
+                _state.update {
+                    it.copy(visionStatus = if (ok) "Eva sees your $mode" else "Vision send failed")
+                }
+                visionClearJob?.cancel()
+                visionClearJob = scope.launch {
+                    delay(2500)
+                    _state.update { it.copy(visionStatus = null) }
+                }
             }
-            delay(3000)
-            _state.update { it.copy(visionStatus = null) }
         }
     }
 
@@ -251,6 +406,8 @@ object LiveKitVoiceManager {
     }
 
     private fun cleanupRoomOnly() {
+        visionClearJob?.cancel()
+        visionClearJob = null
         connectJob?.cancel()
         connectJob = null
         eventJob?.cancel()
