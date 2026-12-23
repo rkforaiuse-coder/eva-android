@@ -3,56 +3,48 @@ package com.rushikesh.eva.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.rushikesh.eva.config.Persona
 
 object EvaColors {
-    val EvaBg = Color(0xFF0A0D1A)
-    val EvaSurface = Color(0xFF13182E)
-    val EvaCard = Color(0xFF1B2240)
-    val EvaPrimary = Color(0xFF38BDF8)
+    val EvaBg = Color(0xFF131314)
+    val EvaSurface = Color(0xFF1E1F20)
+    val EvaCard = Color(0xFF282A2C)
+    val EvaElevated = Color(0xFF2E3033)
+    val EvaPrimary = Color(0xFF8AB4F8)
     val EvaSecondary = Color(0xFFA78BFA)
+    val EvaGlowEnd = Color(0xFFD96570)
 
-    val GuruBg = Color(0xFF0B0E14)
-    val GuruSurface = Color(0xFF141923)
-    val GuruCard = Color(0xFF1D2432)
-    val GuruPrimary = Color(0xFFF59E0B)
-    val GuruSecondary = Color(0xFFFBBF24)
+    val UserBubble = Color(0xFF282A2C)
+    val BorderSubtle = Color(0xFF333538)
+    val CodeBg = Color(0xFF1B1D22)
 
-    val TextPrimary = Color(0xFFF1F5F9)
-    val TextMuted = Color(0xFF94A3B8)
-    val Success = Color(0xFF22C55E)
-    val Danger = Color(0xFFEF4444)
+    val TextPrimary = Color(0xFFE3E3E3)
+    val TextSecondary = Color(0xFFC4C7C5)
+    val TextMuted = Color(0xFF8E918F)
+    val Success = Color(0xFF34A853)
+    val Danger = Color(0xFFEA4335)
+
+    val AuroraColors = listOf(Color(0xFF4C8DF6), Color(0xFF9B72CB), Color(0xFFD96570))
+    val GeminiBrush = Brush.horizontalGradient(AuroraColors)
 }
 
 @Composable
 fun EvaTheme(persona: Persona = Persona.EVA, content: @Composable () -> Unit) {
-    val scheme = if (persona == Persona.GURU) {
-        darkColorScheme(
-            primary = EvaColors.GuruPrimary,
-            secondary = EvaColors.GuruSecondary,
-            background = EvaColors.GuruBg,
-            surface = EvaColors.GuruSurface,
-            surfaceVariant = EvaColors.GuruCard,
-            onPrimary = Color.Black,
-            onBackground = EvaColors.TextPrimary,
-            onSurface = EvaColors.TextPrimary,
-            onSurfaceVariant = EvaColors.TextMuted,
-            error = EvaColors.Danger
-        )
-    } else {
-        darkColorScheme(
-            primary = EvaColors.EvaPrimary,
-            secondary = EvaColors.EvaSecondary,
-            background = EvaColors.EvaBg,
-            surface = EvaColors.EvaSurface,
-            surfaceVariant = EvaColors.EvaCard,
-            onPrimary = Color.Black,
-            onBackground = EvaColors.TextPrimary,
-            onSurface = EvaColors.TextPrimary,
-            onSurfaceVariant = EvaColors.TextMuted,
-            error = EvaColors.Danger
-        )
-    }
+    val scheme = darkColorScheme(
+        primary = EvaColors.EvaPrimary,
+        secondary = EvaColors.EvaSecondary,
+        tertiary = EvaColors.EvaGlowEnd,
+        background = EvaColors.EvaBg,
+        surface = EvaColors.EvaSurface,
+        surfaceVariant = EvaColors.EvaCard,
+        onPrimary = Color(0xFF0A0F1A),
+        onBackground = EvaColors.TextPrimary,
+        onSurface = EvaColors.TextPrimary,
+        onSurfaceVariant = EvaColors.TextMuted,
+        outline = EvaColors.BorderSubtle,
+        error = EvaColors.Danger
+    )
     MaterialTheme(colorScheme = scheme, content = content)
 }

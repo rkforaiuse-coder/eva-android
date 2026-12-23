@@ -2,6 +2,7 @@ package com.rushikesh.eva.ui
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -18,6 +19,7 @@ import com.rushikesh.eva.assistant.PendingScreenContext
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
+import com.rushikesh.eva.voice.ScreenShareService
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -28,9 +30,15 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val oledBg = AndroidColor.parseColor("#131314")
+        window.statusBarColor = oledBg
+        window.navigationBarColor = oledBg
+
         requestRuntimePermissions()
+        vm.selectPersona(Persona.EVA)
         handleLaunchIntent(intent)
 
         setContent {
@@ -48,10 +56,11 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(callState.status) {
                 if (callState.status == CallStatus.IDLE) {
                     showCallScreen = false
+                    ScreenShareService.stop(this@MainActivity)
                 }
             }
 
-            EvaTheme(persona = uiState.persona) {
+            EvaTheme(persona = Persona.EVA) {
                 when {
                     showCallScreen && callState.status != CallStatus.IDLE -> VoiceCallScreen(
                         callState = callState,
@@ -61,10 +70,11 @@ class MainActivity : ComponentActivity() {
                         onSendVision = { bmp -> vm.sendCallVisionBitmap(bmp) },
                         onMinimize = { showCallScreen = false },
                         onEndCall = {
+                            ScreenShareService.stop(this@MainActivity)
                             LiveKitVoiceManager.endCall(this@MainActivity)
                             showCallScreen = false
                         },
-                        onRetryCall = { vm.startVoiceCall(callState.persona) }
+                        onRetryCall = { vm.startVoiceCall(Persona.EVA) }
                     )
 
                     showSettings -> SettingsScreen(
@@ -79,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         uiState = uiState,
                         callState = callState,
                         playingTtsId = playingTtsId,
-                        onSelectPersona = { vm.selectPersona(it) },
+                        onSelectPersona = { vm.selectPersona(Persona.EVA) },
                         onSend = { vm.sendMessage(it) },
                         onRetry = { vm.retryErrorMessage(it) },
                         onToggleTts = { vm.toggleTts(it) },
@@ -90,7 +100,7 @@ class MainActivity : ComponentActivity() {
                         onSaveImage = { vm.saveRemoteImage(it) },
                         onSyncHoncho = { vm.syncHonchoNow() },
                         onStartVoiceCall = {
-                            vm.startVoiceCall()
+                            vm.startVoiceCall(Persona.EVA)
                             showCallScreen = true
                         },
                         onOpenCallScreen = { showCallScreen = true },
@@ -109,15 +119,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
-        val personaArg = intent.getStringExtra("persona")
-        if (!personaArg.isNullOrBlank()) {
-            vm.selectPersona(Persona.fromId(personaArg))
-        }
+        vm.selectPersona(Persona.EVA)
         if (intent.getBooleanExtra("start_call", false)) {
             intent.removeExtra("start_call")
-            val target = Persona.fromId(personaArg ?: vm.uiState.value.persona.id)
             val visionB64 = PendingScreenContext.consumeVisionImage()
-            vm.startVoiceCall(target, pendingVisionB64 = visionB64)
+            vm.startVoiceCall(Persona.EVA, pendingVisionB64 = visionB64)
             showCallScreen = true
         }
     }

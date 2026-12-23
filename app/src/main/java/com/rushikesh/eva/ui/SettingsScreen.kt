@@ -2,6 +2,7 @@ package com.rushikesh.eva.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,10 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rushikesh.eva.config.AppSettings
+import com.rushikesh.eva.config.ServerConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,15 +59,18 @@ fun SettingsScreen(
     var honchoUrl by remember(uiState.settings) { mutableStateOf(uiState.settings.honchoBaseUrl) }
     var liveKitUrl by remember(uiState.settings) { mutableStateOf(uiState.settings.liveKitFallbackUrl) }
     var evaVoice by remember(uiState.settings) { mutableStateOf(uiState.settings.evaVoice) }
-    var guruVoice by remember(uiState.settings) { mutableStateOf(uiState.settings.guruVoice) }
     var autoSpeak by remember(uiState.settings) { mutableStateOf(uiState.settings.autoSpeakOverlay) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EvaColors.EvaBg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("Eva Settings", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = EvaColors.EvaBg,
+                    titleContentColor = EvaColors.TextPrimary,
+                    navigationIconContentColor = EvaColors.TextPrimary
+                ),
+                title = { Text("Eva Settings", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
@@ -75,30 +83,40 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(pad)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = EvaColors.EvaSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, EvaColors.BorderSubtle, RoundedCornerShape(18.dp))
             ) {
-                val statusLabel = when (uiState.serverOnline) {
-                    true -> "Server: Connected"
-                    false -> "Server: Offline (Check Tailscale)"
-                    null -> "Server: Checking..."
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val statusLabel = when (uiState.serverOnline) {
+                        true -> "Eva Server: Connected"
+                        false -> "Eva Server: Offline"
+                        null -> "Checking Server..."
+                    }
+                    Text(
+                        text = statusLabel,
+                        color = when (uiState.serverOnline) {
+                            true -> EvaColors.Success
+                            false -> EvaColors.Danger
+                            null -> EvaColors.TextMuted
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(onClick = onCheckHealth) { Text("Test /health") }
                 }
-                Text(
-                    text = statusLabel,
-                    color = when (uiState.serverOnline) {
-                        true -> EvaColors.Success
-                        false -> EvaColors.Danger
-                        null -> EvaColors.TextMuted
-                    },
-                    fontWeight = FontWeight.SemiBold
-                )
-                OutlinedButton(onClick = onCheckHealth) { Text("Test /health") }
             }
 
             Button(
@@ -109,56 +127,53 @@ fun SettingsScreen(
                         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                     }
                 },
+                colors = ButtonDefaults.buttonColors(containerColor = EvaColors.EvaPrimary),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Set Eva as Default Digital Assistant")
+                Text("Set Eva as Default Digital Assistant", color = Color.Black, fontWeight = FontWeight.SemiBold)
             }
 
             Text(
                 text = "OnePlus tip: Default assistant -> Eva nivad, ani 'Use text from screen' + 'Use screenshot' ON kar.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = EvaColors.TextMuted
             )
 
-            HorizontalDivider()
+            HorizontalDivider(color = EvaColors.BorderSubtle)
 
             OutlinedTextField(
                 value = workerUrl,
                 onValueChange = { workerUrl = it },
-                label = { Text("Worker Base URL") },
+                label = { Text("Eva Worker HTTPS URL") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
             )
             OutlinedTextField(
                 value = honchoUrl,
                 onValueChange = { honchoUrl = it },
-                label = { Text("Honcho Memory Base URL") },
+                label = { Text("Honcho Memory URL") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
             )
             OutlinedTextField(
                 value = liveKitUrl,
                 onValueChange = { liveKitUrl = it },
-                label = { Text("LiveKit Fallback WSS URL") },
+                label = { Text("LiveKit WSS URL") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = evaVoice,
-                    onValueChange = { evaVoice = it },
-                    label = { Text("Eva Voice") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = guruVoice,
-                    onValueChange = { guruVoice = it },
-                    label = { Text("Guru Voice") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
-                )
-            }
+            OutlinedTextField(
+                value = evaVoice,
+                onValueChange = { evaVoice = it },
+                label = { Text("Eva Voice (e.g. Aoede)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -166,43 +181,73 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Auto-Speak in Overlay", fontWeight = FontWeight.Medium)
+                    Text("Auto-Speak in Overlay", fontWeight = FontWeight.Medium, color = EvaColors.TextPrimary)
                     Text(
                         "Overlay reply alyavar /api/tts automatic play kar",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = EvaColors.TextMuted
                     )
                 }
                 Switch(checked = autoSpeak, onCheckedChange = { autoSpeak = it })
             }
 
-            Button(
-                onClick = {
-                    onSave(
-                        AppSettings(
-                            workerBaseUrl = workerUrl,
-                            honchoBaseUrl = honchoUrl,
-                            liveKitFallbackUrl = liveKitUrl,
-                            evaVoice = evaVoice,
-                            guruVoice = guruVoice,
-                            autoSpeakOverlay = autoSpeak
-                        )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Save Settings")
+                OutlinedButton(
+                    onClick = {
+                        workerUrl = ServerConfig.DEFAULT_WORKER_URL
+                        honchoUrl = ServerConfig.DEFAULT_HONCHO_URL
+                        liveKitUrl = ServerConfig.DEFAULT_LIVEKIT_URL
+                        onSave(
+                            AppSettings(
+                                workerBaseUrl = workerUrl,
+                                honchoBaseUrl = honchoUrl,
+                                liveKitFallbackUrl = liveKitUrl,
+                                evaVoice = evaVoice,
+                                guruVoice = uiState.settings.guruVoice,
+                                autoSpeakOverlay = autoSpeak
+                            )
+                        )
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Reset HTTPS")
+                }
+
+                Button(
+                    onClick = {
+                        onSave(
+                            AppSettings(
+                                workerBaseUrl = workerUrl,
+                                honchoBaseUrl = honchoUrl,
+                                liveKitFallbackUrl = liveKitUrl,
+                                evaVoice = evaVoice,
+                                guruVoice = uiState.settings.guruVoice,
+                                autoSpeakOverlay = autoSpeak
+                            )
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EvaColors.EvaPrimary),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save Settings", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider()
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = EvaColors.BorderSubtle)
 
             OutlinedButton(
                 onClick = onClearChat,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = EvaColors.Danger),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Clear Local ${uiState.persona.displayName} Chat Cache")
+                Text("Clear Local Eva Chat Cache")
             }
         }
     }

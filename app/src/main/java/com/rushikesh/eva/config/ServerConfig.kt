@@ -13,7 +13,7 @@ enum class Persona(
     EVA(
         id = "eva",
         displayName = "Eva",
-        subtitle = "Personal AI Companion",
+        subtitle = "Your AI Companion",
         defaultVoice = "Aoede",
         roomName = "eva-live-call",
         honchoSessionId = "d4bc61e0bbad",
@@ -53,8 +53,8 @@ data class AppSettings(
 }
 
 object ServerConfig {
-    const val DEFAULT_WORKER_URL = "http://100.83.44.85:10000"
+    const val DEFAULT_WORKER_URL = "https://instance-20261202-0924.tailcfbd27.ts.net:10000"
     const val DEFAULT_HONCHO_URL = "http://100.83.44.85:8000"
-    const val DEFAULT_LIVEKIT_URL = "ws://100.83.44.85:7880"
+    const val DEFAULT_LIVEKIT_URL = "wss://instance-20261202-0924.tailcfbd27.ts.net:8443"
     const val HONCHO_WORKSPACE = "hermes"
 }
