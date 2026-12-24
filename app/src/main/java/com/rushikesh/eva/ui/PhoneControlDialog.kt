@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rushikesh.eva.phone.EvaAccessibilityService
+import com.rushikesh.eva.phone.EvaFloatingTabOverlay
 import com.rushikesh.eva.phone.EvaKillSwitchOverlay
 import com.rushikesh.eva.phone.EvaNotificationListener
 import com.rushikesh.eva.phone.PhoneRelayService
@@ -170,10 +171,7 @@ fun PhoneControlDialog(onDismiss: () -> Unit) {
                                 OutlinedButton(
                                     onClick = {
                                         if (overlayGranted) {
-                                            EvaKillSwitchOverlay.show(ctx, "Eva Active") {
-                                                EvaKillSwitchOverlay.hide(ctx)
-                                                PhoneRelayService.triggerEmergencyStop(ctx)
-                                            }
+                                            EvaFloatingTabOverlay.show(ctx, startExpanded = true)
                                         } else {
                                             runCatching {
                                                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
@@ -183,7 +181,7 @@ fun PhoneControlDialog(onDismiss: () -> Unit) {
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(if (overlayGranted) "Test Stop Pill" else "Allow Pill", color = EvaColors.EvaPrimary, fontSize = 12.5.sp)
+                                    Text(if (overlayGranted) "Float Co-Pilot" else "Allow Pill", color = EvaColors.EvaPrimary, fontSize = 12.5.sp)
                                 }
                             }
                         }

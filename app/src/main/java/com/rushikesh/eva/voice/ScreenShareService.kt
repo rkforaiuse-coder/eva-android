@@ -140,7 +140,7 @@ class ScreenShareService : Service() {
                 if (LiveKitVoiceManager.state.value.status == CallStatus.CONNECTED) {
                     runCatching { grabAndSendFrame() }
                 }
-                delay(2000L)
+                delay(1500L)
             }
         }
     }

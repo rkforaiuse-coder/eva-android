@@ -20,6 +20,8 @@ import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
 import com.rushikesh.eva.phone.PhoneRelayService
+import com.rushikesh.eva.phone.EvaFloatingTabOverlay
+import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.ScreenShareService
 
 class MainActivity : ComponentActivity() {
@@ -143,6 +145,20 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        EvaFloatingTabOverlay.hide(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val liveOrSharing = ScreenShareService.isSharing.value ||
+            LiveKitVoiceManager.state.value.status == CallStatus.CONNECTED
+        if (!isChangingConfigurations && liveOrSharing) {
+            EvaFloatingTabOverlay.show(applicationContext)
         }
     }
 

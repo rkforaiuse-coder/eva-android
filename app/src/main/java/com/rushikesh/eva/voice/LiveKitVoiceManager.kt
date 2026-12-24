@@ -84,6 +84,8 @@ object LiveKitVoiceManager {
 
     private val _state = MutableStateFlow(VoiceCallState())
     val state: StateFlow<VoiceCallState> = _state.asStateFlow()
+    private val _latestEvaText = MutableStateFlow("")
+    val latestEvaText: StateFlow<String> = _latestEvaText.asStateFlow()
 
     fun setTranscriptListener(listener: ((sessionId: String, role: String, text: String, imageUrl: String?) -> Unit)?) {
         transcriptListener = listener
@@ -264,6 +266,9 @@ object LiveKitVoiceManager {
     }
 
     private fun appendTranscript(role: String, text: String, imageUrl: String?) {
+        if ((role == "assistant" || role == "eva" || role == "ai") && text.isNotBlank()) {
+            _latestEvaText.value = text.take(260)
+        }
         val now = System.currentTimeMillis()
         _state.update { st ->
             val last = st.transcripts.lastOrNull()

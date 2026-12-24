@@ -2,11 +2,15 @@ package com.rushikesh.eva.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,9 +36,7 @@ class EvaAccessibilityService : AccessibilityService() {
         _isRunning.value = true
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Passive; we read UI tree on demand for low battery usage.
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     override fun onInterrupt() {}
 
@@ -44,8 +46,31 @@ class EvaAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /**
+     * Multi-window safe root picker: skips Eva's own floating tab overlay so Eva
+     * always reads, taps, and types inside the underlying active app.
+     */
+    private fun getTargetAppRoot(): AccessibilityNodeInfo? {
+        val active = rootInActiveWindow
+        val activePkg = active?.packageName?.toString().orEmpty()
+        if (active != null && activePkg.isNotBlank() && activePkg != packageName && activePkg != "com.android.systemui") {
+            return active
+        }
+        val appWin = runCatching {
+            windows
+                .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .sortedByDescending { it.layer }
+                .mapNotNull { it.root }
+                .firstOrNull { r ->
+                    val p = r.packageName?.toString().orEmpty()
+                    p.isNotBlank() && p != packageName && p != "com.android.systemui"
+                }
+        }.getOrNull()
+        return appWin ?: active
+    }
+
     fun readScreenTree(): Result<String> {
-        val root = rootInActiveWindow ?: return Result.failure(IllegalStateException("No active screen window"))
+        val root = getTargetAppRoot() ?: return Result.failure(IllegalStateException("No active screen window"))
         val pkg = root.packageName?.toString().orEmpty()
         if (PhoneSafetyGate.isPackageBlocked(pkg)) {
             return Result.failure(SecurityException("BLOCKED: Protected banking/UPI/security app ($pkg)"))
@@ -55,7 +80,7 @@ class EvaAccessibilityService : AccessibilityService() {
         val allText = StringBuilder()
 
         fun walk(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 18 || snaps.size >= 70) return
+            if (node == null || depth > 20 || snaps.size >= 90) return
             val txt = node.text?.toString()?.trim().orEmpty()
             val desc = node.contentDescription?.toString()?.trim().orEmpty()
             val clickable = node.isClickable
@@ -114,7 +139,7 @@ class EvaAccessibilityService : AccessibilityService() {
     }
 
     private fun ensureSafeForeground(): Result<AccessibilityNodeInfo> {
-        val root = rootInActiveWindow ?: return Result.failure(IllegalStateException("No active screen window"))
+        val root = getTargetAppRoot() ?: return Result.failure(IllegalStateException("No active screen window"))
         val pkg = root.packageName?.toString().orEmpty()
         if (PhoneSafetyGate.isPackageBlocked(pkg)) {
             return Result.failure(SecurityException("BLOCKED: Protected app ($pkg)"))
@@ -152,7 +177,7 @@ class EvaAccessibilityService : AccessibilityService() {
             else Result.failure(RuntimeException("Tap gesture failed"))
         }
 
-        // 2. Node index from last screen_read (e.g. "5" or "[5]")
+        // 2. Node index from last screen_read
         val idNum = clean.removePrefix("[").removeSuffix("]").toIntOrNull()
         if (idNum != null) {
             val snap = lastSnaps.firstOrNull { it.id == idNum }
@@ -162,29 +187,34 @@ class EvaAccessibilityService : AccessibilityService() {
             } else Result.failure(RuntimeException("Tap gesture failed"))
         }
 
-        // 3. Text / contentDescription match
+        // 3. Text / contentDescription match (auto-refresh UI tree if needed)
         val low = clean.lowercase()
-        val snap = lastSnaps.firstOrNull { it.text.lowercase() == low || it.desc.lowercase() == low }
+        var snap = lastSnaps.firstOrNull { it.text.lowercase() == low || it.desc.lowercase() == low }
             ?: lastSnaps.firstOrNull { it.text.lowercase().contains(low) || it.desc.lowercase().contains(low) }
+        if (snap == null) {
+            readScreenTree()
+            snap = lastSnaps.firstOrNull { it.text.lowercase() == low || it.desc.lowercase() == low }
+                ?: lastSnaps.firstOrNull { it.text.lowercase().contains(low) || it.desc.lowercase().contains(low) }
+        }
         if (snap != null) {
             return if (performTapXY(snap.cx.toFloat(), snap.cy.toFloat())) {
                 Result.success("Tapped '${snap.text.ifBlank { snap.desc }}'")
             } else Result.failure(RuntimeException("Tap gesture failed"))
         }
-        return Result.failure(IllegalArgumentException("Target '$clean' not found on screen. Call screen_read first."))
+        return Result.failure(IllegalArgumentException("Target '$clean' not found on screen."))
     }
 
     fun typeText(text: String, target: String = ""): Result<String> {
         val root = ensureSafeForeground().getOrElse { return Result.failure(it) }
         if (target.isNotBlank()) {
             tapTarget(target)
-            Thread.sleep(260)
+            Thread.sleep(320)
         }
-        val activeRoot = rootInActiveWindow ?: root
+        val activeRoot = getTargetAppRoot() ?: root
         var editNode = activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (editNode == null || !editNode.isEditable) {
             fun findEditable(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
-                if (n == null || depth > 16) return null
+                if (n == null || depth > 18) return null
                 if (n.isEditable && n.isVisibleToUser) return n
                 for (i in 0 until n.childCount) {
                     findEditable(n.getChild(i), depth + 1)?.let { return it }
@@ -193,13 +223,26 @@ class EvaAccessibilityService : AccessibilityService() {
             }
             editNode = findEditable(activeRoot, 0)
         }
-        if (editNode == null) return Result.failure(IllegalStateException("No editable text field focused"))
+        if (editNode == null) return Result.failure(IllegalStateException("No editable text field found on screen"))
+
+        editNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        editNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        Thread.sleep(150)
+
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        val ok = editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        return if (ok) Result.success("Typed text into input field")
-        else Result.failure(RuntimeException("Could not set text on field"))
+        if (editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return Result.success("Typed into input field")
+        }
+
+        // Clipboard paste fallback for WebViews / custom inputs
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("eva_input", text))
+        if (editNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+            return Result.success("Typed (pasted) into input field")
+        }
+        return Result.failure(RuntimeException("Could not set text on field"))
     }
 
     fun scroll(direction: String): Result<String> {
@@ -211,7 +254,7 @@ class EvaAccessibilityService : AccessibilityService() {
             "up" -> listOf(w * 0.5f, h * 0.30f, w * 0.5f, h * 0.76f)
             "left" -> listOf(w * 0.80f, h * 0.5f, w * 0.20f, h * 0.5f)
             "right" -> listOf(w * 0.20f, h * 0.5f, w * 0.80f, h * 0.5f)
-            else -> listOf(w * 0.5f, h * 0.76f, w * 0.5f, h * 0.28f) // down
+            else -> listOf(w * 0.5f, h * 0.76f, w * 0.5f, h * 0.28f)
         }
         val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
         val gesture = GestureDescription.Builder()

@@ -24,6 +24,10 @@ object EvaKillSwitchOverlay {
 
     fun show(context: Context, label: String = "Eva Active", onStopClick: () -> Unit) {
         if (!canDraw(context)) return
+        if (EvaFloatingTabOverlay.isShowing) {
+            EvaFloatingTabOverlay.setActionBanner(label)
+            return
+        }
         mainHandler.post {
             val appCtx = context.applicationContext
             val wm = appCtx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -115,6 +119,7 @@ object EvaKillSwitchOverlay {
     }
 
     fun hide(context: Context) {
+        EvaFloatingTabOverlay.setActionBanner(null)
         mainHandler.post {
             val v = overlayView ?: return@post
             val wm = context.applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
