@@ -1,5 +1,8 @@
 package com.rushikesh.eva.config
 
+val DefaultPersona: Persona
+    get() = if (com.rushikesh.eva.BuildConfig.IS_GURU) Persona.GURU else Persona.EVA
+
 enum class Persona(
     val id: String,
     val displayName: String,

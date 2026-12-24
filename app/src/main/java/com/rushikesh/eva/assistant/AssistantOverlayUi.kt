@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.rushikesh.eva.audio.TtsAudioPlayer
+import com.rushikesh.eva.config.DefaultPersona
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.data.ChatDbHelper
 import com.rushikesh.eva.data.ChatMessage
@@ -95,7 +96,7 @@ fun AssistantOverlayUi(
     val db = remember { ChatDbHelper(context) }
     val playingId by TtsAudioPlayer.playingId.collectAsState()
 
-    var persona by remember { mutableStateOf(Persona.EVA) }
+    var persona by remember { mutableStateOf(DefaultPersona) }
     var attachScreen by remember(screenshotB64, screenText) { mutableStateOf(true) }
     var autoSpeak by remember { mutableStateOf(false) }
     var prompt by remember { mutableStateOf("") }

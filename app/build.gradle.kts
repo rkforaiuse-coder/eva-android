@@ -16,6 +16,22 @@ android {
         versionName = "3.2.0"
     }
 
+    flavorDimensions += "persona"
+    productFlavors {
+        create("eva") {
+            dimension = "persona"
+            applicationId = "com.rushikesh.eva"
+            manifestPlaceholders["appName"] = "Eva"
+            buildConfigField("boolean", "IS_GURU", "false")
+        }
+        create("guru") {
+            dimension = "persona"
+            applicationId = "com.rushikesh.guru"
+            manifestPlaceholders["appName"] = "Guru"
+            buildConfigField("boolean", "IS_GURU", "true")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

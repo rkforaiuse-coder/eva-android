@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rushikesh.eva.audio.TtsAudioPlayer
 import com.rushikesh.eva.config.AppSettings
+import com.rushikesh.eva.config.DefaultPersona
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.data.ChatDbHelper
 import com.rushikesh.eva.data.ChatMessage
@@ -46,7 +47,7 @@ data class PendingAttachment(
 )
 
 data class MainUiState(
-    val persona: Persona = Persona.EVA,
+    val persona: Persona = DefaultPersona,
     val sessions: List<ChatSession> = emptyList(),
     val activeSessionId: String = "",
     val activeSessionTitle: String = "New Chat",
@@ -88,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val targetSid = sid.ifBlank { _uiState.value.activeSessionId }
             if (targetSid.isNotBlank() && (role == "user" || role == "assistant")) {
                 val msg = ChatMessage(
-                    persona = Persona.EVA.id,
+                    persona = DefaultPersona.id,
                     role = role,
                     text = text,
                     imageUrl = imageUrl,
@@ -111,7 +112,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(settings = s) }
             }
         }
-        loadInitialSession(Persona.EVA)
+        loadInitialSession(DefaultPersona)
         checkServerHealth()
         LiveKitVoiceManager.setApprovalListener { refreshApprovals() }
         refreshMcpServers(false)

@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.rushikesh.eva.audio.TtsAudioPlayer
+import com.rushikesh.eva.config.DefaultPersona
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.data.ChatMessage
 import com.rushikesh.eva.data.SettingsStore
@@ -48,13 +49,13 @@ data class CallTranscriptItem(
 
 data class VoiceCallState(
     val status: CallStatus = CallStatus.IDLE,
-    val persona: Persona = Persona.EVA,
+    val persona: Persona = DefaultPersona,
     val sessionId: String = "",
     val isMuted: Boolean = false,
     val isSleeping: Boolean = false,
     val echoGuard: Boolean = true,
     val micMode: String = "strict",
-    val currentVoice: String = Persona.EVA.defaultVoice,
+    val currentVoice: String = DefaultPersona.defaultVoice,
     val audioRoute: AudioOutputRoute = AudioOutputRoute.AUTO_BT,
     val userSpeaking: Boolean = false,
     val aiSpeaking: Boolean = false,

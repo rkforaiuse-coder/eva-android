@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.rushikesh.eva.BuildConfig
 import com.rushikesh.eva.ui.MainActivity
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
@@ -102,7 +103,7 @@ object EvaFloatingTabOverlay {
             statusDot = dot
 
             val labelTv = TextView(appCtx).apply {
-                text = "Eva Live"
+                text = if (BuildConfig.IS_GURU) "Guru Live" else "Eva Live"
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -382,10 +383,10 @@ object EvaFloatingTabOverlay {
         val muted = callSt.isMuted
 
         pillLabelTv?.text = actionOverride ?: when {
-            sharing && connected -> "Eva Screen"
-            connected -> "Eva Live"
+            sharing && connected -> if (BuildConfig.IS_GURU) "Guru Screen" else "Eva Screen"
+            connected -> if (BuildConfig.IS_GURU) "Guru Live" else "Eva Live"
             sharing -> "Screen ON"
-            else -> "Eva Active"
+            else -> if (BuildConfig.IS_GURU) "Guru Active" else "Eva Active"
         }
 
         val dotBg = statusDot?.background as? GradientDrawable

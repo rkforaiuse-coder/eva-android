@@ -22,7 +22,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
-        android:label="Eva"
+        android:label="${appName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Eva"
@@ -62,7 +62,7 @@
         <service
             android:name=".phone.EvaNotificationListener"
             android:exported="true"
-            android:label="Eva Notifications (Safe)"
+            android:label="${appName} Notifications (Safe)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -72,7 +72,7 @@
         <service
             android:name=".phone.EvaAccessibilityService"
             android:exported="true"
-            android:label="Eva Screen Agent"
+            android:label="${appName} Screen Agent"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
