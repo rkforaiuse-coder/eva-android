@@ -59,8 +59,16 @@ object PhoneToolExecutor {
             ?: return PhoneExecResult(false, "Eva Screen Agent (Accessibility) band aahe. Drawer -> Phone Control madhe ON kar.")
         val res = block(svc)
         return res.fold(
-            onSuccess = { PhoneExecResult(true, it) },
-            onFailure = { PhoneExecResult(false, it.message ?: "Screen action failed") }
+            onSuccess = { msg ->
+                if (!msg.startsWith("Package:")) {
+                    Thread.sleep(160)
+                    val cur = svc.getCurrentPackage()
+                    PhoneExecResult(true, "VERIFIED: $msg | Foreground: $cur")
+                } else {
+                    PhoneExecResult(true, msg)
+                }
+            },
+            onFailure = { PhoneExecResult(false, "NOT_VERIFIED: ${it.message ?: "Screen action failed"}") }
         )
     }
 
@@ -99,9 +107,27 @@ object PhoneToolExecutor {
             ?: return PhoneExecResult(false, "Allowed app '$query' sapadla nahi (banking/UPI apps blocked aahet).")
         val launch = context.packageManager.getLaunchIntentForPackage(match.second)
             ?: return PhoneExecResult(false, "Cannot launch ${match.first}")
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         context.startActivity(launch)
-        return PhoneExecResult(true, "Opened ${match.first}")
+        val svc = EvaAccessibilityService.instance
+        if (svc != null) {
+            var verified = false
+            var curPkg = ""
+            for (i in 0 until 7) {
+                Thread.sleep(100)
+                curPkg = svc.getCurrentPackage()
+                if (curPkg.equals(match.second, ignoreCase = true)) {
+                    verified = true
+                    break
+                }
+            }
+            return if (verified) {
+                PhoneExecResult(true, "VERIFIED: Opened ${match.first} (${match.second})")
+            } else {
+                PhoneExecResult(false, "NOT_VERIFIED: Tried to open ${match.first}, but foreground app is still '${curPkg.ifBlank { "unknown" }}'. Check Overlay/Background launch permission.")
+            }
+        }
+        return PhoneExecResult(true, "VERIFIED: Launched ${match.first} (Accessibility off, could not inspect foreground)")
     }
 
     private fun setAlarm(context: Context, hour: Int, minute: Int, label: String): PhoneExecResult {

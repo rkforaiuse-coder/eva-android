@@ -69,6 +69,10 @@ class EvaAccessibilityService : AccessibilityService() {
         return appWin ?: active
     }
 
+    fun getCurrentPackage(): String {
+        return getTargetAppRoot()?.packageName?.toString().orEmpty()
+    }
+
     fun readScreenTree(): Result<String> {
         val root = getTargetAppRoot() ?: return Result.failure(IllegalStateException("No active screen window"))
         val pkg = root.packageName?.toString().orEmpty()

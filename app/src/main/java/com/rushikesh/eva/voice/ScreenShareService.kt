@@ -140,7 +140,7 @@ class ScreenShareService : Service() {
                 if (LiveKitVoiceManager.state.value.status == CallStatus.CONNECTED) {
                     runCatching { grabAndSendFrame() }
                 }
-                delay(1500L)
+                delay(800L)
             }
         }
     }
@@ -161,7 +161,7 @@ class ScreenShareService : Service() {
             } else {
                 padded
             }
-            val (scaled, b64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 960, quality = 70)
+            val (scaled, b64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 720, quality = 55)
             if (scaled !== cropped) scaled.recycle()
             cropped.recycle()
             LiveKitVoiceManager.sendVision(b64, mode = "screen")
