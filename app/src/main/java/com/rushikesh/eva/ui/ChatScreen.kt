@@ -158,7 +158,15 @@ fun ChatScreen(
     onStartVoiceCall: () -> Unit,
     onOpenCallScreen: () -> Unit,
     onEndCall: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onRefreshMcp: (Boolean) -> Unit,
+    onToggleMcp: (String, Boolean) -> Unit,
+    onRefreshOneMcp: (String) -> Unit,
+    onSaveMcp: (String, String, String, String, String, String, Boolean) -> Unit,
+    onDeleteMcp: (String) -> Unit,
+    onApproveAction: (String) -> Unit,
+    onRejectAction: (String) -> Unit,
+    onRefreshActionLogs: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -171,6 +179,8 @@ fun ChatScreen(
     var showAttachMenu by remember { mutableStateOf(false) }
     var showGallery by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showConnectors by remember { mutableStateOf(false) }
+    var showActionLogs by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
@@ -253,6 +263,17 @@ fun ChatScreen(
                 onOpenSettings = {
                     scope.launch { drawerState.close() }
                     onOpenSettings()
+                },
+                connectorCount = uiState.mcpServers.count { it.enabled },
+                onOpenConnectors = {
+                    scope.launch { drawerState.close() }
+                    onRefreshMcp(false)
+                    showConnectors = true
+                },
+                onOpenActionLogs = {
+                    scope.launch { drawerState.close() }
+                    onRefreshActionLogs()
+                    showActionLogs = true
                 }
             )
         }
@@ -372,6 +393,16 @@ fun ChatScreen(
                                 }
                             }
                         }
+                    }
+
+                    if (uiState.pendingApprovals.isNotEmpty()) {
+                        ApprovalBannerCard(
+                            approvals = uiState.pendingApprovals,
+                            decidingId = uiState.decidingApprovalId,
+                            onApprove = onApproveAction,
+                            onReject = onRejectAction,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
                     }
                 }
             },
@@ -607,6 +638,25 @@ fun ChatScreen(
             onDismiss = { showMemory = false }
         )
     }
+    if (showConnectors) {
+        ConnectorsDialog(
+            servers = uiState.mcpServers,
+            isLoading = uiState.isLoadingMcp,
+            onRefreshAll = { onRefreshMcp(true) },
+            onToggle = onToggleMcp,
+            onRefreshOne = onRefreshOneMcp,
+            onSaveServer = onSaveMcp,
+            onDeleteServer = onDeleteMcp,
+            onDismiss = { showConnectors = false }
+        )
+    }
+    if (showActionLogs) {
+        ActionLogsDialog(
+            logs = uiState.actionLogs,
+            onRefresh = onRefreshActionLogs,
+            onDismiss = { showActionLogs = false }
+        )
+    }
     renameTarget?.let { target ->
         TextInputDialog(
             title = "Rename Session",
@@ -796,7 +846,7 @@ private fun AssistantMessageRow(
                     Icon(Icons.Rounded.Share, "Share", tint = EvaColors.TextMuted, modifier = Modifier.size(15.dp))
                 }
                 Spacer(Modifier.width(4.dp))
-                val tag = when (msg.source) { "honcho" -> " • synced"; "live" -> " • live"; else -> "" }
+                val tag = when (msg.source) { "honcho" -> " • synced"; "live" -> " • live"; "mcp" -> " • mcp"; else -> "" }
                 Text("$timeText$tag", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
             }
         }

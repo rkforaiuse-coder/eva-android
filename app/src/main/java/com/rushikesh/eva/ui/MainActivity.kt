@@ -78,7 +78,11 @@ class MainActivity : ComponentActivity() {
                             LiveKitVoiceManager.endCall(this@MainActivity)
                             showCallScreen = false
                         },
-                        onRetryCall = { vm.startVoiceCall(Persona.EVA) }
+                        onRetryCall = { vm.startVoiceCall(Persona.EVA) },
+                        pendingApprovals = uiState.pendingApprovals,
+                        decidingApprovalId = uiState.decidingApprovalId,
+                        onApproveAction = { vm.decideApproval(it, "approve") },
+                        onRejectAction = { vm.decideApproval(it, "reject") }
                     )
 
                     showSettings -> SettingsScreen(
@@ -125,7 +129,15 @@ class MainActivity : ComponentActivity() {
                             LiveKitVoiceManager.endCall(this@MainActivity)
                             showCallScreen = false
                         },
-                        onOpenSettings = { showSettings = true }
+                        onOpenSettings = { showSettings = true },
+                        onRefreshMcp = { vm.refreshMcpServers(it) },
+                        onToggleMcp = { id, en -> vm.toggleMcpServer(id, en) },
+                        onRefreshOneMcp = { vm.refreshSingleMcpServer(it) },
+                        onSaveMcp = { id, name, url, hn, hv, pol, en -> vm.saveMcpServer(id, name, url, hn, hv, pol, en) },
+                        onDeleteMcp = { vm.deleteMcpServer(it) },
+                        onApproveAction = { vm.decideApproval(it, "approve") },
+                        onRejectAction = { vm.decideApproval(it, "reject") },
+                        onRefreshActionLogs = { vm.refreshActionLogs() }
                     )
                 }
             }

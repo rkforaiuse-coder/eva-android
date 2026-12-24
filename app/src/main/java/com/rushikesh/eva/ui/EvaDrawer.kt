@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Psychology
@@ -111,6 +113,9 @@ fun EvaDrawerContent(
     onDeleteSession: (ChatSession) -> Unit,
     onOpenGallery: () -> Unit,
     onOpenMemory: () -> Unit,
+    connectorCount: Int = 0,
+    onOpenConnectors: () -> Unit = {},
+    onOpenActionLogs: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val grouped = remember(sessions) { groupSessions(sessions) }
@@ -139,7 +144,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text("Eva", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v2.0.0 • Gemini OLED", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v2.5.0 • MCP Hub", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -246,6 +251,8 @@ fun EvaDrawerContent(
 
             DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
             DrawerFooterItem(Icons.Rounded.Psychology, "Eva Memory (Honcho)", onOpenMemory)
+            DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
+            DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)
             DrawerFooterItem(Icons.Rounded.Settings, "Settings", onOpenSettings)
         }
     }

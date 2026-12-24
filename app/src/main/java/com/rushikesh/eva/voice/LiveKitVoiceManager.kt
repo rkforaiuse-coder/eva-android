@@ -80,12 +80,17 @@ object LiveKitVoiceManager {
     private var currentWorkerUrl: String = ""
     private var wasMutedBeforeSleep: Boolean = false
     private var transcriptListener: ((sessionId: String, role: String, text: String, imageUrl: String?) -> Unit)? = null
+    private var approvalListener: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(VoiceCallState())
     val state: StateFlow<VoiceCallState> = _state.asStateFlow()
 
     fun setTranscriptListener(listener: ((sessionId: String, role: String, text: String, imageUrl: String?) -> Unit)?) {
         transcriptListener = listener
+    }
+
+    fun setApprovalListener(listener: (() -> Unit)?) {
+        approvalListener = listener
     }
 
     fun startCall(
@@ -239,6 +244,16 @@ object LiveKitVoiceManager {
                 val label = caption.ifBlank { "Image ready!" }
                 appendTranscript("assistant", label, fullUrl)
                 transcriptListener?.invoke(_state.value.sessionId, "assistant", label, fullUrl)
+            }
+            "approval_request" -> {
+                val d = obj.getAsJsonObject("data")
+                val tool = d?.get("tool_name")?.takeIf { !it.isJsonNull }?.asString ?: "action"
+                val conn = d?.get("connector_name")?.takeIf { !it.isJsonNull }?.asString ?: "MCP"
+                appendTranscript("sys", "Approval needed: $conn -> $tool", null)
+                approvalListener?.invoke()
+            }
+            "approval_resolved" -> {
+                approvalListener?.invoke()
             }
             "mic_dead" -> {
                 _state.update {

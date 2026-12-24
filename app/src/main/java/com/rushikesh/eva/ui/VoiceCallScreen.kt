@@ -100,6 +100,7 @@ import com.rushikesh.eva.voice.AudioOutputRoute
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
 import com.rushikesh.eva.voice.ScreenShareService
+import com.rushikesh.eva.network.PendingApproval
 import com.rushikesh.eva.voice.VoiceCallState
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -120,7 +121,11 @@ fun VoiceCallScreen(
     onSendVision: (Bitmap, Boolean) -> Unit,
     onMinimize: () -> Unit,
     onEndCall: () -> Unit,
-    onRetryCall: () -> Unit
+    onRetryCall: () -> Unit,
+    pendingApprovals: List<PendingApproval> = emptyList(),
+    decidingApprovalId: String? = null,
+    onApproveAction: (String) -> Unit = {},
+    onRejectAction: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -402,6 +407,14 @@ fun VoiceCallScreen(
 
             // Bottom section: settings chips + in-call text input + dock
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (pendingApprovals.isNotEmpty()) {
+                    ApprovalBannerCard(
+                        approvals = pendingApprovals,
+                        decidingId = decidingApprovalId,
+                        onApprove = onApproveAction,
+                        onReject = onRejectAction
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,

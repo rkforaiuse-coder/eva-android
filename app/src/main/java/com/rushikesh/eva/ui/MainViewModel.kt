@@ -22,6 +22,10 @@ import com.rushikesh.eva.data.ImageUtils
 import com.rushikesh.eva.data.SettingsStore
 import com.rushikesh.eva.network.EvaApiClient
 import com.rushikesh.eva.network.HonchoClient
+import com.rushikesh.eva.network.ActionLogEntry
+import com.rushikesh.eva.network.McpApiClient
+import com.rushikesh.eva.network.McpServerInfo
+import com.rushikesh.eva.network.PendingApproval
 import com.rushikesh.eva.voice.LiveKitVoiceManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +63,12 @@ data class MainUiState(
     val attachment: PendingAttachment? = null,
     val settings: AppSettings = AppSettings(),
     val statusToast: String? = null,
-    val ttsLoadingId: String? = null
+    val ttsLoadingId: String? = null,
+    val mcpServers: List<McpServerInfo> = emptyList(),
+    val isLoadingMcp: Boolean = false,
+    val pendingApprovals: List<PendingApproval> = emptyList(),
+    val decidingApprovalId: String? = null,
+    val actionLogs: List<ActionLogEntry> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -104,10 +113,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadInitialSession(Persona.EVA)
         checkServerHealth()
+        LiveKitVoiceManager.setApprovalListener { refreshApprovals() }
+        refreshMcpServers(false)
+        refreshApprovals()
     }
 
     override fun onCleared() {
         LiveKitVoiceManager.setTranscriptListener(null)
+        LiveKitVoiceManager.setApprovalListener(null)
         super.onCleared()
     }
 
@@ -486,6 +499,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(isSending = false, serverOnline = true) }
                     reloadActive(refreshSessions = true)
                     if (!resp.imageUrl.isNullOrBlank()) refreshGallery()
+                    refreshApprovals()
                 } else {
                     val errMsg = ChatMessage(
                         persona = st.persona.id,
@@ -619,6 +633,120 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             reloadActive(refreshSessions = true)
             refreshGallery()
             _uiState.update { it.copy(statusToast = "Current chat cleared") }
+        }
+    }
+
+    fun refreshMcpServers(refreshRemote: Boolean = false) {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMcp = true) }
+            val res = McpApiClient.fetchServers(url, refresh = refreshRemote)
+            res.onSuccess { list ->
+                _uiState.update { it.copy(isLoadingMcp = false, mcpServers = list) }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingMcp = false, statusToast = if (refreshRemote) "MCP load failed: ${err.message}" else null) }
+            }
+        }
+    }
+
+    fun toggleMcpServer(id: String, enabled: Boolean) {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMcp = true) }
+            McpApiClient.toggleServer(url, id, enabled)
+            refreshMcpServers(false)
+        }
+    }
+
+    fun refreshSingleMcpServer(id: String) {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMcp = true) }
+            McpApiClient.refreshServer(url, id)
+            refreshMcpServers(false)
+        }
+    }
+
+    fun saveMcpServer(
+        id: String,
+        name: String,
+        serverUrl: String,
+        hdrName: String,
+        hdrVal: String,
+        policy: String,
+        enabled: Boolean
+    ) {
+        val baseUrl = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMcp = true) }
+            val res = McpApiClient.upsertServer(baseUrl, id, name, serverUrl, hdrName, hdrVal, policy, enabled)
+            res.onSuccess {
+                _uiState.update { it.copy(statusToast = "Connector saved & tested") }
+                refreshMcpServers(false)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingMcp = false, statusToast = "Save failed: ${err.message}") }
+            }
+        }
+    }
+
+    fun deleteMcpServer(id: String) {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            McpApiClient.deleteServer(url, id)
+            refreshMcpServers(false)
+        }
+    }
+
+    fun refreshApprovals() {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            McpApiClient.fetchApprovals(url).onSuccess { list ->
+                _uiState.update { it.copy(pendingApprovals = list) }
+            }
+        }
+    }
+
+    fun decideApproval(id: String, decision: String) {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        val item = _uiState.value.pendingApprovals.firstOrNull { it.id == id }
+        viewModelScope.launch {
+            _uiState.update { it.copy(decidingApprovalId = id) }
+            val res = McpApiClient.decideApproval(url, id, decision)
+            _uiState.update { it.copy(decidingApprovalId = null) }
+            res.onSuccess { out ->
+                val label = if (decision == "approve") "Approved" else "Rejected"
+                _uiState.update { it.copy(statusToast = "$label: ${item?.toolName ?: id}") }
+                if (decision == "approve" && item != null) {
+                    val sid = _uiState.value.activeSessionId
+                    if (sid.isNotBlank()) {
+                        val msg = ChatMessage(
+                            persona = _uiState.value.persona.id,
+                            role = "assistant",
+                            text = "**${item.connectorName} → `${item.toolName}`**
+
+${out.take(1200)}",
+                            sessionId = sid,
+                            source = "mcp"
+                        )
+                        withContext(Dispatchers.IO) { db.insertMessage(msg) }
+                        reloadActive(refreshSessions = true)
+                    }
+                }
+                refreshApprovals()
+                refreshActionLogs()
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusToast = "Approval error: ${err.message}") }
+                refreshApprovals()
+            }
+        }
+    }
+
+    fun refreshActionLogs() {
+        val url = _uiState.value.settings.cleanWorkerUrl()
+        viewModelScope.launch {
+            McpApiClient.fetchActionLogs(url, 60).onSuccess { list ->
+                _uiState.update { it.copy(actionLogs = list) }
+            }
         }
     }
 
