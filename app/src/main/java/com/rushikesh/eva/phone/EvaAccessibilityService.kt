@@ -150,7 +150,7 @@ class EvaAccessibilityService : AccessibilityService() {
     private fun performTapXY(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 65L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 35L))
             .build()
         val latch = CountDownLatch(1)
         var ok = false
@@ -159,7 +159,7 @@ class EvaAccessibilityService : AccessibilityService() {
             override fun onCancelled(gestureDescription: GestureDescription?) { ok = false; latch.countDown() }
         }, null)
         if (!started) return false
-        latch.await(1500, TimeUnit.MILLISECONDS)
+        latch.await(700, TimeUnit.MILLISECONDS)
         return ok
     }
 
@@ -208,7 +208,7 @@ class EvaAccessibilityService : AccessibilityService() {
         val root = ensureSafeForeground().getOrElse { return Result.failure(it) }
         if (target.isNotBlank()) {
             tapTarget(target)
-            Thread.sleep(320)
+            Thread.sleep(140)
         }
         val activeRoot = getTargetAppRoot() ?: root
         var editNode = activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
@@ -227,7 +227,7 @@ class EvaAccessibilityService : AccessibilityService() {
 
         editNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         editNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        Thread.sleep(150)
+        Thread.sleep(70)
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
@@ -258,7 +258,7 @@ class EvaAccessibilityService : AccessibilityService() {
         }
         val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 280L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 175L))
             .build()
         val latch = CountDownLatch(1)
         var ok = false
@@ -267,7 +267,7 @@ class EvaAccessibilityService : AccessibilityService() {
             override fun onCancelled(gestureDescription: GestureDescription?) { ok = false; latch.countDown() }
         }, null)
         if (!started) return Result.failure(RuntimeException("Scroll gesture failed"))
-        latch.await(1500, TimeUnit.MILLISECONDS)
+        latch.await(700, TimeUnit.MILLISECONDS)
         return if (ok) Result.success("Scrolled $direction") else Result.failure(RuntimeException("Scroll cancelled"))
     }
 

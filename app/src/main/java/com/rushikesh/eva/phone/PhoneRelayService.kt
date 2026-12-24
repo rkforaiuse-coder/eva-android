@@ -193,12 +193,9 @@ class PhoneRelayService : Service() {
                         _state.update { it.copy(lastResult = "$action: ${exec.message.take(80)}") }
                         // Keep floating Stop pill visible briefly during multi-step screen loops
                         if (!action.startsWith("screen_") || stoppedLocally) {
-                            delay(1500)
-                            if (_state.value.activeTaskLabel == pillLabel) {
-                                _state.update { it.copy(activeTaskLabel = null) }
-                                EvaKillSwitchOverlay.hide(applicationContext)
-                                updateNotification("Phone Bridge active")
-                            }
+                            _state.update { it.copy(activeTaskLabel = null) }
+                            EvaKillSwitchOverlay.hide(applicationContext)
+                            updateNotification("Phone Bridge active")
                         }
                     } else if (_state.value.activeTaskLabel != null) {
                         _state.update { it.copy(activeTaskLabel = null) }
