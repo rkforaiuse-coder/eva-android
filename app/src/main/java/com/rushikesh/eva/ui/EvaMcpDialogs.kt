@@ -198,9 +198,9 @@ fun ConnectorsDialog(
             }
 
             LazyColumn(
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(servers, key = { it.id }) { srv ->
                     Surface(
@@ -367,9 +367,9 @@ fun ActionLogsDialog(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(14.dp),
+                    contentPadding = PaddingValues(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
                     items(logs, key = { it.id }) { log ->
                         val stColor = when (log.status) {

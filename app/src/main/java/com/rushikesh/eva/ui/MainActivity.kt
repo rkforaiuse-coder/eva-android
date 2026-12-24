@@ -19,6 +19,7 @@ import com.rushikesh.eva.assistant.PendingScreenContext
 import com.rushikesh.eva.config.Persona
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
+import com.rushikesh.eva.phone.PhoneRelayService
 import com.rushikesh.eva.voice.ScreenShareService
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = oledBg
 
         requestRuntimePermissions()
+        if (PhoneRelayService.isBridgeEnabled(this)) PhoneRelayService.start(this)
         handleLaunchIntent(intent)
 
         setContent {

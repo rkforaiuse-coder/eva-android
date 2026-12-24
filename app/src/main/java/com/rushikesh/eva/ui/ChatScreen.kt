@@ -181,6 +181,7 @@ fun ChatScreen(
     var showMemory by remember { mutableStateOf(false) }
     var showConnectors by remember { mutableStateOf(false) }
     var showActionLogs by remember { mutableStateOf(false) }
+    var showPhoneControl by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
@@ -274,6 +275,10 @@ fun ChatScreen(
                     scope.launch { drawerState.close() }
                     onRefreshActionLogs()
                     showActionLogs = true
+                },
+                onOpenPhoneControl = {
+                    scope.launch { drawerState.close() }
+                    showPhoneControl = true
                 }
             )
         }
@@ -649,6 +654,9 @@ fun ChatScreen(
             onDeleteServer = onDeleteMcp,
             onDismiss = { showConnectors = false }
         )
+    }
+    if (showPhoneControl) {
+        PhoneControlDialog(onDismiss = { showPhoneControl = false })
     }
     if (showActionLogs) {
         ActionLogsDialog(

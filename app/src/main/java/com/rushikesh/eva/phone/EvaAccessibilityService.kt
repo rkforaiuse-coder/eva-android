@@ -1,0 +1,251 @@
+package com.rushikesh.eva.phone
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Bundle
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+data class UiNodeSnap(
+    val id: Int,
+    val text: String,
+    val desc: String,
+    val clickable: Boolean,
+    val editable: Boolean,
+    val cx: Int,
+    val cy: Int
+)
+
+class EvaAccessibilityService : AccessibilityService() {
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        _isRunning.value = true
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Passive; we read UI tree on demand for low battery usage.
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        _isRunning.value = false
+        super.onDestroy()
+    }
+
+    fun readScreenTree(): Result<String> {
+        val root = rootInActiveWindow ?: return Result.failure(IllegalStateException("No active screen window"))
+        val pkg = root.packageName?.toString().orEmpty()
+        if (PhoneSafetyGate.isPackageBlocked(pkg)) {
+            return Result.failure(SecurityException("BLOCKED: Protected banking/UPI/security app ($pkg)"))
+        }
+
+        val snaps = mutableListOf<UiNodeSnap>()
+        val allText = StringBuilder()
+
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 18 || snaps.size >= 70) return
+            val txt = node.text?.toString()?.trim().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val clickable = node.isClickable
+            val editable = node.isEditable
+            if (txt.isNotBlank()) allText.append(txt).append(' ')
+            if (desc.isNotBlank()) allText.append(desc).append(' ')
+
+            if (node.isVisibleToUser && (txt.isNotBlank() || desc.isNotBlank() || editable)) {
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                if (rect.width() > 4 && rect.height() > 4) {
+                    snaps.add(
+                        UiNodeSnap(
+                            id = snaps.size + 1,
+                            text = txt.take(90),
+                            desc = desc.take(60),
+                            clickable = clickable,
+                            editable = editable,
+                            cx = rect.centerX(),
+                            cy = rect.centerY()
+                        )
+                    )
+                }
+            }
+            for (i in 0 until node.childCount) {
+                walk(node.getChild(i), depth + 1)
+            }
+        }
+
+        walk(root, 0)
+        if (PhoneSafetyGate.isSecurityScreen(pkg, allText.toString())) {
+            return Result.failure(SecurityException("BLOCKED: Sensitive security/payment screen detected"))
+        }
+
+        lastSnaps.clear()
+        lastSnaps.addAll(snaps)
+
+        val sb = StringBuilder()
+        sb.append("Package: ").append(pkg).append('\n')
+        snaps.forEach { n ->
+            val label = when {
+                n.text.isNotBlank() && n.desc.isNotBlank() && n.text != n.desc -> "${n.text} (${n.desc})"
+                n.text.isNotBlank() -> n.text
+                n.desc.isNotBlank() -> n.desc
+                else -> "(input)"
+            }
+            val flags = buildList {
+                if (n.clickable) add("click")
+                if (n.editable) add("edit")
+            }.joinToString(",")
+            sb.append("[${n.id}] $label @(${n.cx},${n.cy})")
+            if (flags.isNotBlank()) sb.append(" [$flags]")
+            sb.append('\n')
+        }
+        return Result.success(sb.toString().trim())
+    }
+
+    private fun ensureSafeForeground(): Result<AccessibilityNodeInfo> {
+        val root = rootInActiveWindow ?: return Result.failure(IllegalStateException("No active screen window"))
+        val pkg = root.packageName?.toString().orEmpty()
+        if (PhoneSafetyGate.isPackageBlocked(pkg)) {
+            return Result.failure(SecurityException("BLOCKED: Protected app ($pkg)"))
+        }
+        return Result.success(root)
+    }
+
+    private fun performTapXY(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 65L))
+            .build()
+        val latch = CountDownLatch(1)
+        var ok = false
+        val started = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { ok = true; latch.countDown() }
+            override fun onCancelled(gestureDescription: GestureDescription?) { ok = false; latch.countDown() }
+        }, null)
+        if (!started) return false
+        latch.await(1500, TimeUnit.MILLISECONDS)
+        return ok
+    }
+
+    fun tapTarget(target: String): Result<String> {
+        ensureSafeForeground().onFailure { return Result.failure(it) }
+        val clean = target.trim()
+        if (clean.isBlank()) return Result.failure(IllegalArgumentException("Missing tap target"))
+
+        // 1. x,y coordinates
+        val xy = Regex("""^(\d+)\s*,\s*(\d+)$""").matchEntire(clean)
+        if (xy != null) {
+            val x = xy.groupValues[1].toFloat()
+            val y = xy.groupValues[2].toFloat()
+            return if (performTapXY(x, y)) Result.success("Tapped ($x,$y)")
+            else Result.failure(RuntimeException("Tap gesture failed"))
+        }
+
+        // 2. Node index from last screen_read (e.g. "5" or "[5]")
+        val idNum = clean.removePrefix("[").removeSuffix("]").toIntOrNull()
+        if (idNum != null) {
+            val snap = lastSnaps.firstOrNull { it.id == idNum }
+                ?: return Result.failure(IllegalArgumentException("Node [$idNum] not found. Call screen_read first."))
+            return if (performTapXY(snap.cx.toFloat(), snap.cy.toFloat())) {
+                Result.success("Tapped [$idNum] ${snap.text.ifBlank { snap.desc }}")
+            } else Result.failure(RuntimeException("Tap gesture failed"))
+        }
+
+        // 3. Text / contentDescription match
+        val low = clean.lowercase()
+        val snap = lastSnaps.firstOrNull { it.text.lowercase() == low || it.desc.lowercase() == low }
+            ?: lastSnaps.firstOrNull { it.text.lowercase().contains(low) || it.desc.lowercase().contains(low) }
+        if (snap != null) {
+            return if (performTapXY(snap.cx.toFloat(), snap.cy.toFloat())) {
+                Result.success("Tapped '${snap.text.ifBlank { snap.desc }}'")
+            } else Result.failure(RuntimeException("Tap gesture failed"))
+        }
+        return Result.failure(IllegalArgumentException("Target '$clean' not found on screen. Call screen_read first."))
+    }
+
+    fun typeText(text: String, target: String = ""): Result<String> {
+        val root = ensureSafeForeground().getOrElse { return Result.failure(it) }
+        if (target.isNotBlank()) {
+            tapTarget(target)
+            Thread.sleep(260)
+        }
+        val activeRoot = rootInActiveWindow ?: root
+        var editNode = activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (editNode == null || !editNode.isEditable) {
+            fun findEditable(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+                if (n == null || depth > 16) return null
+                if (n.isEditable && n.isVisibleToUser) return n
+                for (i in 0 until n.childCount) {
+                    findEditable(n.getChild(i), depth + 1)?.let { return it }
+                }
+                return null
+            }
+            editNode = findEditable(activeRoot, 0)
+        }
+        if (editNode == null) return Result.failure(IllegalStateException("No editable text field focused"))
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        val ok = editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        return if (ok) Result.success("Typed text into input field")
+        else Result.failure(RuntimeException("Could not set text on field"))
+    }
+
+    fun scroll(direction: String): Result<String> {
+        ensureSafeForeground().onFailure { return Result.failure(it) }
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        val (sx, sy, ex, ey) = when (direction.trim().lowercase()) {
+            "up" -> listOf(w * 0.5f, h * 0.30f, w * 0.5f, h * 0.76f)
+            "left" -> listOf(w * 0.80f, h * 0.5f, w * 0.20f, h * 0.5f)
+            "right" -> listOf(w * 0.20f, h * 0.5f, w * 0.80f, h * 0.5f)
+            else -> listOf(w * 0.5f, h * 0.76f, w * 0.5f, h * 0.28f) // down
+        }
+        val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 280L))
+            .build()
+        val latch = CountDownLatch(1)
+        var ok = false
+        val started = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { ok = true; latch.countDown() }
+            override fun onCancelled(gestureDescription: GestureDescription?) { ok = false; latch.countDown() }
+        }, null)
+        if (!started) return Result.failure(RuntimeException("Scroll gesture failed"))
+        latch.await(1500, TimeUnit.MILLISECONDS)
+        return if (ok) Result.success("Scrolled $direction") else Result.failure(RuntimeException("Scroll cancelled"))
+    }
+
+    fun navigate(direction: String): Result<String> {
+        val action = when (direction.trim().lowercase()) {
+            "home" -> GLOBAL_ACTION_HOME
+            "recents" -> GLOBAL_ACTION_RECENTS
+            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            else -> GLOBAL_ACTION_BACK
+        }
+        val ok = performGlobalAction(action)
+        return if (ok) Result.success("Navigated: $direction") else Result.failure(RuntimeException("Global nav failed"))
+    }
+
+    companion object {
+        @Volatile
+        var instance: EvaAccessibilityService? = null
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+        private val lastSnaps = CopyOnWriteArrayList<UiNodeSnap>()
+    }
+}

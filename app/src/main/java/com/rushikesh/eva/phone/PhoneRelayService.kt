@@ -1,0 +1,265 @@
+package com.rushikesh.eva.phone
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.rushikesh.eva.data.SettingsStore
+import com.rushikesh.eva.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+data class PhoneRelayState(
+    val running: Boolean = false,
+    val connected: Boolean = false,
+    val activeTaskLabel: String? = null,
+    val lastResult: String = ""
+)
+
+class PhoneRelayService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var pollJob: Job? = null
+    private val gson = Gson()
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val pollClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(32, TimeUnit.SECONDS)
+        .writeTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_SERVICE -> {
+                EvaKillSwitchOverlay.hide(this)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_EMERGENCY_STOP -> {
+                handleEmergencyStop()
+                return START_STICKY
+            }
+        }
+        startForegroundSafe("Phone Bridge active")
+        _state.update { it.copy(running = true) }
+        if (pollJob == null || pollJob?.isActive != true) {
+            pollJob = scope.launch { runPollLoop() }
+        }
+        return START_STICKY
+    }
+
+    private fun startForegroundSafe(subtitle: String) {
+        ensureChannel()
+        val notif = buildNotification(subtitle)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    private fun ensureChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Eva Phone Control", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(subtitle: String): Notification {
+        val openPi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopTaskPi = PendingIntent.getService(
+            this, 1, Intent(this, PhoneRelayService::class.java).setAction(ACTION_EMERGENCY_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Eva Phone Control")
+            .setContentText(subtitle)
+            .setOngoing(true)
+            .setContentIntent(openPi)
+            .addAction(android.R.drawable.ic_media_pause, "STOP EVA", stopTaskPi)
+            .build()
+    }
+
+    private fun updateNotification(subtitle: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(NOTIF_ID, buildNotification(subtitle))
+    }
+
+    private fun handleEmergencyStop() {
+        stoppedLocally = true
+        EvaKillSwitchOverlay.hide(this)
+        _state.update { it.copy(activeTaskLabel = null, lastResult = "Stopped by user") }
+        updateNotification("Stopped — Ready")
+        scope.launch {
+            runCatching {
+                val base = SettingsStore(applicationContext).settingsFlow.first().cleanWorkerUrl()
+                val req = Request.Builder()
+                    .url("${base.trimEnd('/')}/api/phone/stop")
+                    .post("{}".toRequestBody(jsonMedia))
+                    .build()
+                pollClient.newCall(req).execute().close()
+            }
+            launch(Dispatchers.Main) {
+                Toast.makeText(applicationContext, "Eva Phone Control Stopped", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private suspend fun runPollLoop() {
+        val settingsStore = SettingsStore(applicationContext)
+        while (scope.isActive) {
+            try {
+                val base = settingsStore.settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                val acc = if (EvaAccessibilityService.isRunning.value) "1" else "0"
+                val notif = if (EvaNotificationListener.isEnabled(applicationContext)) "1" else "0"
+                val ovl = if (EvaKillSwitchOverlay.canDraw(applicationContext)) "1" else "0"
+                val url = "$base/api/phone/poll?timeout=20&acc=$acc&notif=$notif&ovl=$ovl&v=3.1.0"
+                val req = Request.Builder().url(url).get().build()
+                pollClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        _state.update { it.copy(connected = false) }
+                        delay(4000)
+                        return@use
+                    }
+                    _state.update { it.copy(connected = true) }
+                    val raw = resp.body?.string().orEmpty()
+                    val root = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
+                    val cmd = root?.get("command")?.takeIf { it.isJsonObject }?.asJsonObject
+                    if (cmd != null) {
+                        stoppedLocally = false
+                        val cmdId = cmd.get("id")?.asString.orEmpty()
+                        val action = cmd.get("action")?.asString.orEmpty()
+                        val args = cmd.get("args")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
+
+                        val pillLabel = "Eva: $action"
+                        _state.update { it.copy(activeTaskLabel = pillLabel) }
+                        updateNotification("Running: $action (Tap STOP to halt)")
+                        EvaKillSwitchOverlay.show(applicationContext, pillLabel) {
+                            handleEmergencyStop()
+                        }
+
+                        val exec = if (stoppedLocally) {
+                            PhoneExecResult(false, "Stopped by user")
+                        } else {
+                            PhoneToolExecutor.execute(applicationContext, action, args)
+                        }
+
+                        val resBody = JsonObject().apply {
+                            addProperty("ok", exec.ok)
+                            if (exec.ok) addProperty("result", exec.message)
+                            else addProperty("error", exec.message)
+                            if (stoppedLocally) addProperty("stopped", true)
+                        }
+                        val postReq = Request.Builder()
+                            .url("$base/api/phone/result/$cmdId")
+                            .post(resBody.toString().toRequestBody(jsonMedia))
+                            .build()
+                        runCatching { pollClient.newCall(postReq).execute().close() }
+
+                        _state.update { it.copy(lastResult = "$action: ${exec.message.take(80)}") }
+                        // Keep floating Stop pill visible briefly during multi-step screen loops
+                        if (!action.startsWith("screen_") || stoppedLocally) {
+                            delay(1500)
+                            if (_state.value.activeTaskLabel == pillLabel) {
+                                _state.update { it.copy(activeTaskLabel = null) }
+                                EvaKillSwitchOverlay.hide(applicationContext)
+                                updateNotification("Phone Bridge active")
+                            }
+                        }
+                    } else if (_state.value.activeTaskLabel != null) {
+                        _state.update { it.copy(activeTaskLabel = null) }
+                        EvaKillSwitchOverlay.hide(applicationContext)
+                        updateNotification("Phone Bridge active")
+                    }
+                }
+            } catch (_: Exception) {
+                _state.update { it.copy(connected = false) }
+                delay(4000)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        pollJob?.cancel()
+        scope.cancel()
+        EvaKillSwitchOverlay.hide(this)
+        _state.update { it.copy(running = false, connected = false, activeTaskLabel = null) }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "eva_phone_relay"
+        private const val NOTIF_ID = 3101
+        private const val PREFS = "eva_phone_prefs"
+        private const val KEY_ENABLED = "bridge_enabled"
+        const val ACTION_START = "com.rushikesh.eva.phone.START"
+        const val ACTION_STOP_SERVICE = "com.rushikesh.eva.phone.STOP_SERVICE"
+        const val ACTION_EMERGENCY_STOP = "com.rushikesh.eva.phone.EMERGENCY_STOP"
+
+        @Volatile
+        private var stoppedLocally = false
+
+        private val _state = MutableStateFlow(PhoneRelayState())
+        val state: StateFlow<PhoneRelayState> = _state.asStateFlow()
+
+        fun isBridgeEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+
+        fun setBridgeEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
+            if (enabled) start(context) else stop(context)
+        }
+
+        fun start(context: Context) {
+            val i = Intent(context, PhoneRelayService::class.java).setAction(ACTION_START)
+            ContextCompat.startForegroundService(context, i)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, PhoneRelayService::class.java))
+        }
+
+        fun triggerEmergencyStop(context: Context) {
+            if (_state.value.running) {
+                val i = Intent(context, PhoneRelayService::class.java).setAction(ACTION_EMERGENCY_STOP)
+                ContextCompat.startForegroundService(context, i)
+            } else {
+                EvaKillSwitchOverlay.hide(context)
+            }
+        }
+    }
+}
