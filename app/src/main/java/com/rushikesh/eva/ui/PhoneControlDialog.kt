@@ -134,7 +134,7 @@ fun PhoneControlDialog(onDismiss: () -> Unit) {
                                     Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
                                     Spacer(Modifier.width(8.dp))
                                     Column {
-                                        Text("Eva Phone Bridge", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                        Text("${com.rushikesh.eva.config.AppBrandName} Phone Bridge", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                         Text(
                                             text = when {
                                                 !relayState.running -> "Stopped"
@@ -262,7 +262,7 @@ fun PhoneControlDialog(onDismiss: () -> Unit) {
                             ) {
                                 Icon(Icons.Rounded.OpenInNew, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Open Eva App Info", color = EvaColors.EvaPrimary)
+                                Text("Open ${com.rushikesh.eva.config.AppBrandName} App Info", color = EvaColors.EvaPrimary)
                             }
                         }
                     }

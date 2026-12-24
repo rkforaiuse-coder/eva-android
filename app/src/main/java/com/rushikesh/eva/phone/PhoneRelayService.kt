@@ -90,7 +90,7 @@ class PhoneRelayService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Eva Phone Control", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "${com.rushikesh.eva.config.AppBrandName} Phone Control", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -106,11 +106,11 @@ class PhoneRelayService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Eva Phone Control")
+            .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Phone Control")
             .setContentText(subtitle)
             .setOngoing(true)
             .setContentIntent(openPi)
-            .addAction(android.R.drawable.ic_media_pause, "STOP EVA", stopTaskPi)
+            .addAction(android.R.drawable.ic_media_pause, if (com.rushikesh.eva.BuildConfig.IS_GURU) "STOP GURU" else "STOP EVA", stopTaskPi)
             .build()
     }
 
@@ -134,7 +134,7 @@ class PhoneRelayService : Service() {
                 pollClient.newCall(req).execute().close()
             }
             launch(Dispatchers.Main) {
-                Toast.makeText(applicationContext, "Eva Phone Control Stopped", Toast.LENGTH_SHORT).show()
+                Toast.makeText(applicationContext, "${com.rushikesh.eva.config.AppBrandName} Phone Control Stopped", Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -305,7 +305,7 @@ fun ChatScreen(
                             Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Eva", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
+                                    Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
                                     val dotColor = when (uiState.serverOnline) {
                                         true -> EvaColors.Success
                                         false -> EvaColors.Danger
@@ -385,7 +385,7 @@ fun ChatScreen(
                                     Icon(Icons.Rounded.GraphicEq, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = if (callState.status == CallStatus.CONNECTED) "Eva Live • $timer • Tap to return" else "Eva Live connecting...",
+                                        text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timer • Tap to return" else "Eva Live connecting...",
                                         color = EvaColors.EvaPrimary,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
@@ -500,7 +500,7 @@ fun ChatScreen(
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 if (input.isEmpty()) {
-                                    Text(if (uiState.imageGenMode) "Image describe kar..." else "Ask Eva", color = EvaColors.TextMuted, fontSize = 15.5.sp)
+                                    Text(if (uiState.imageGenMode) "Image describe kar..." else "Ask ${com.rushikesh.eva.config.AppBrandName}", color = EvaColors.TextMuted, fontSize = 15.5.sp)
                                 }
                                 BasicTextField(
                                     value = input,
@@ -548,7 +548,7 @@ fun ChatScreen(
                                         onStartVoiceCall()
                                     },
                                     modifier = Modifier.size(40.dp).clip(CircleShape).background(EvaColors.GeminiBrush)
-                                ) { Icon(Icons.Rounded.GraphicEq, "Eva Live", tint = Color.White, modifier = Modifier.size(21.dp)) }
+                                ) { Icon(Icons.Rounded.GraphicEq, "${com.rushikesh.eva.config.AppBrandName} Live", tint = Color.White, modifier = Modifier.size(21.dp)) }
                             }
                         }
                     }

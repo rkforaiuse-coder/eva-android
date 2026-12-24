@@ -82,8 +82,8 @@ class ScreenShareService : Service() {
         nm.createNotificationChannel(channel)
         val notif = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("Eva Live Screen Share")
-            .setContentText("Sharing your screen with Eva")
+            .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Live Screen Share")
+            .setContentText("Sharing your screen with ${com.rushikesh.eva.config.AppBrandName}")
             .setOngoing(true)
             .build()
 

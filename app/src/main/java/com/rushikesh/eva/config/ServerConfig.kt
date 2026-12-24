@@ -1,5 +1,8 @@
 package com.rushikesh.eva.config
 
+val AppBrandName: String
+    get() = if (com.rushikesh.eva.BuildConfig.IS_GURU) "Guru" else "Eva"
+
 val DefaultPersona: Persona
     get() = if (com.rushikesh.eva.BuildConfig.IS_GURU) Persona.GURU else Persona.EVA
 

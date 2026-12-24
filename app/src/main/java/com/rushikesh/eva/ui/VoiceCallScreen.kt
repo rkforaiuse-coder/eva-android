@@ -225,7 +225,7 @@ fun VoiceCallScreen(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(15.dp))
                         Text(
-                            text = if (callState.status == CallStatus.CONNECTED) "Eva Live • $timerText" else "Eva Live",
+                            text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timerText" else "${com.rushikesh.eva.config.AppBrandName} Live",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = EvaColors.TextPrimary
@@ -350,7 +350,7 @@ fun VoiceCallScreen(
                             callState.isSleeping -> "Eva on Hold"
                             callState.aiSpeaking -> "Eva boltey..."
                             callState.userSpeaking -> "Aikatey..."
-                            callState.status == CallStatus.CONNECTED -> "Bola, mi aikatey"
+                            callState.status == CallStatus.CONNECTED -> if (com.rushikesh.eva.BuildConfig.IS_GURU) "Bola, mi aiktoy" else "Bola, mi aikatey"
                             else -> callState.statusText.ifBlank { "Connecting..." }
                         }
                         Text(

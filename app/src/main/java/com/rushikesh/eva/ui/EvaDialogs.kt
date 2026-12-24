@@ -279,7 +279,7 @@ fun MemoryDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = EvaColors.EvaSecondary)
-                        Text("Eva Memory (Honcho)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
+                        Text("${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
                     }
                     Row {
                         IconButton(onClick = onRefresh, enabled = !isLoading) {

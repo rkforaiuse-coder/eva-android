@@ -145,8 +145,8 @@ fun EvaDrawerContent(
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
-                    Text("Eva", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v3.1.0 • MCP + Phone", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("v3.2.1 • MCP + Phone", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -252,7 +252,7 @@ fun EvaDrawerContent(
             HorizontalDivider(color = EvaColors.BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
 
             DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
-            DrawerFooterItem(Icons.Rounded.Psychology, "Eva Memory (Honcho)", onOpenMemory)
+            DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
             DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)

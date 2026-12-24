@@ -103,7 +103,7 @@ object EvaFloatingTabOverlay {
             statusDot = dot
 
             val labelTv = TextView(appCtx).apply {
-                text = if (BuildConfig.IS_GURU) "Guru Live" else "Eva Live"
+                text = if (BuildConfig.IS_GURU) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -190,7 +190,7 @@ object EvaFloatingTabOverlay {
             headerRow.addView(endBtn)
 
             val sub = TextView(appCtx).apply {
-                text = "Eva tuza screen live pahat aahe. Bol kinva khali type kar..."
+                text = "${com.rushikesh.eva.config.AppBrandName} tuza screen live pahat aahe. Bol kinva khali type kar..."
                 setTextColor(Color.parseColor("#E3E3E8"))
                 textSize = 12.5f
                 maxLines = 4
@@ -209,7 +209,7 @@ object EvaFloatingTabOverlay {
                 setPadding(0, d(8), 0, d(6))
             }
             val et = EditText(appCtx).apply {
-                hint = "Reply to Eva (text)..."
+                hint = "Reply to ${com.rushikesh.eva.config.AppBrandName} (text)..."
                 setHintTextColor(Color.parseColor("#8E918F"))
                 setTextColor(Color.WHITE)
                 textSize = 13.5f
@@ -384,7 +384,7 @@ object EvaFloatingTabOverlay {
 
         pillLabelTv?.text = actionOverride ?: when {
             sharing && connected -> if (BuildConfig.IS_GURU) "Guru Screen" else "Eva Screen"
-            connected -> if (BuildConfig.IS_GURU) "Guru Live" else "Eva Live"
+            connected -> if (BuildConfig.IS_GURU) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
             sharing -> "Screen ON"
             else -> if (BuildConfig.IS_GURU) "Guru Active" else "Eva Active"
         }
