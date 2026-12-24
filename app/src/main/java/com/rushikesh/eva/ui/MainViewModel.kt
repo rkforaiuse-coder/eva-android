@@ -722,9 +722,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val msg = ChatMessage(
                             persona = _uiState.value.persona.id,
                             role = "assistant",
-                            text = "**${item.connectorName} → `${item.toolName}`**
-
-${out.take(1200)}",
+                            text = "**${item.connectorName} → `${item.toolName}`**\n\n${out.take(1200)}",
                             sessionId = sid,
                             source = "mcp"
                         )
