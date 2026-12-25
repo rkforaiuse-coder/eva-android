@@ -24,6 +24,7 @@ import com.rushikesh.eva.BuildConfig
 import com.rushikesh.eva.ui.MainActivity
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
+import com.rushikesh.eva.voice.ScreenMode
 import com.rushikesh.eva.voice.ScreenShareService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +135,7 @@ object EvaFloatingTabOverlay {
                 }
 
             val guideBtn = makeChip("Guide", "#1E3A34", "#81C995") {
-                ScreenShareService.setGuideEnabled(!ScreenShareService.guideEnabled.value)
+                ScreenShareService.cycleScreenMode()
             }
             guidePillBtn = guideBtn
 
@@ -147,7 +148,7 @@ object EvaFloatingTabOverlay {
             micPillBtn = micBtn
 
             val stopBtn = makeChip("STOP", "#D93025", "#FFFFFF") {
-                ScreenShareService.setGuideEnabled(false)
+                ScreenShareService.setScreenMode(ScreenMode.QUIET)
                 PhoneRelayService.triggerEmergencyStop(appCtx)
                 LiveKitVoiceManager.interruptAi()
             }
@@ -260,9 +261,11 @@ object EvaFloatingTabOverlay {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END
             }
+            val clearVidBtn = makeChip("Clear Vid", "#3B2630", "#F28B82") { ScreenShareService.clearWatchBuffer() }
             val micExp = makeChip("Mute Mic", "#22362B", "#81C995") { LiveKitVoiceManager.toggleMute() }
             micExpBtn = micExp
             val minBtn = makeChip("Minimize", "#282B34", "#C4C7C5") { setExpanded(appCtx, false) }
+            quickRow.addView(clearVidBtn)
             quickRow.addView(micExp)
             quickRow.addView(minBtn)
 
@@ -367,7 +370,10 @@ object EvaFloatingTabOverlay {
             ScreenShareService.isSharing.collectLatest { updateLabels() }
         })
         observeJobs.add(sc.launch {
-            ScreenShareService.guideEnabled.collectLatest { updateLabels() }
+            ScreenShareService.screenMode.collectLatest { updateLabels() }
+        })
+        observeJobs.add(sc.launch {
+            ScreenShareService.watchStatus.collectLatest { updateLabels() }
         })
         observeJobs.add(sc.launch {
             PhoneRelayService.state.collectLatest { st ->
@@ -418,17 +424,48 @@ object EvaFloatingTabOverlay {
         )
         micPillBtn?.setTextColor(Color.parseColor(if (muted) "#FFB4AB" else "#81C995"))
 
-        val guideOn = ScreenShareService.guideEnabled.value
+        val sm = ScreenShareService.screenMode.value
+        val ws = ScreenShareService.watchStatus.value
         guidePillBtn?.visibility = if (sharing) View.VISIBLE else View.GONE
-        guidePillBtn?.text = if (guideOn) "Guide" else "Quiet"
+        guidePillBtn?.text = when (sm) {
+            ScreenMode.GUIDE -> "Guide"
+            ScreenMode.WATCH -> "Watch"
+            ScreenMode.QUIET -> "Quiet"
+        }
         (guidePillBtn?.background as? GradientDrawable)?.setColor(
-            Color.parseColor(if (guideOn) "#1E3A34" else "#282B34")
+            Color.parseColor(
+                when (sm) {
+                    ScreenMode.GUIDE -> "#1E3A34"
+                    ScreenMode.WATCH -> "#3A2E14"
+                    ScreenMode.QUIET -> "#282B34"
+                }
+            )
         )
-        guidePillBtn?.setTextColor(Color.parseColor(if (guideOn) "#81C995" else "#9AA0A6"))
+        guidePillBtn?.setTextColor(
+            Color.parseColor(
+                when (sm) {
+                    ScreenMode.GUIDE -> "#81C995"
+                    ScreenMode.WATCH -> "#FCD34D"
+                    ScreenMode.QUIET -> "#9AA0A6"
+                }
+            )
+        )
 
         micExpBtn?.text = if (muted) "Unmute Mic" else "Mute Mic"
         headerBadgeTv?.text = buildString {
-            append(if (sharing) (if (guideOn) "Screen • Guide ON" else "Screen • Quiet") else "Screen OFF")
+            if (!sharing) {
+                append("Screen OFF")
+            } else if (sm == ScreenMode.WATCH && ws.isNotBlank()) {
+                append(ws)
+            } else {
+                append(
+                    when (sm) {
+                        ScreenMode.GUIDE -> "Screen • Guide"
+                        ScreenMode.WATCH -> "Screen • Watch"
+                        ScreenMode.QUIET -> "Screen • Quiet"
+                    }
+                )
+            }
             append(" • ")
             append(if (connected) (if (muted) "Voice Muted" else "Voice Live") else "Voice Idle")
         }

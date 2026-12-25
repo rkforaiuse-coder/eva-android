@@ -238,4 +238,55 @@ object EvaApiClient {
             }
         }
     }
+
+    suspend fun sendWatchChunk(
+        baseUrl: String,
+        persona: Persona,
+        pkg: String,
+        chunkSec: Float,
+        audioB64: String,
+        audioRms: Double,
+        audioState: String,
+        frames: List<Pair<String, String>>
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val framesArr = com.google.gson.JsonArray()
+            for ((mime, b64) in frames) {
+                framesArr.add(JsonObject().apply {
+                    addProperty("mime", mime)
+                    addProperty("data", b64)
+                })
+            }
+            val payload = JsonObject().apply {
+                addProperty("persona", persona.id)
+                addProperty("pkg", pkg)
+                addProperty("chunk_sec", chunkSec)
+                addProperty("audio_b64", audioB64)
+                addProperty("audio_rms", audioRms)
+                addProperty("audio_state", audioState)
+                add("frames", framesArr)
+            }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/watch/chunk")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    suspend fun resetWatchBuffer(
+        baseUrl: String,
+        persona: Persona
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JsonObject().apply {
+                addProperty("persona", persona.id)
+            }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/watch/reset")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
 }

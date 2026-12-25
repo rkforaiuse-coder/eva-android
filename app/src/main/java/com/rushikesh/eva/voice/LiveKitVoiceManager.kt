@@ -430,6 +430,33 @@ object LiveKitVoiceManager {
         }
     }
 
+    fun sendWatchChunk(
+        pkg: String,
+        chunkSec: Float,
+        audioB64: String,
+        audioRms: Double,
+        audioState: String,
+        frames: List<Pair<String, String>>
+    ) {
+        val baseUrl = currentWorkerUrl
+        val persona = _state.value.persona
+        if (baseUrl.isBlank() || _state.value.status != CallStatus.CONNECTED) return
+        scope.launch {
+            EvaApiClient.sendWatchChunk(
+                baseUrl, persona, pkg, chunkSec, audioB64, audioRms, audioState, frames
+            )
+        }
+    }
+
+    fun resetWatchBuffer() {
+        val baseUrl = currentWorkerUrl
+        val persona = _state.value.persona
+        if (baseUrl.isBlank()) return
+        scope.launch {
+            EvaApiClient.resetWatchBuffer(baseUrl, persona)
+        }
+    }
+
     fun endCall(context: Context) {
         val appCtx = context.applicationContext
         cleanupRoomOnly()
