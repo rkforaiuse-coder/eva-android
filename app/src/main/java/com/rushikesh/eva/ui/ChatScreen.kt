@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -182,6 +183,7 @@ fun ChatScreen(
     var showConnectors by remember { mutableStateOf(false) }
     var showActionLogs by remember { mutableStateOf(false) }
     var showPhoneControl by remember { mutableStateOf(false) }
+    var showBackgroundTasks by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
@@ -279,6 +281,10 @@ fun ChatScreen(
                 onOpenPhoneControl = {
                     scope.launch { drawerState.close() }
                     showPhoneControl = true
+                },
+                onOpenTasks = {
+                    scope.launch { drawerState.close() }
+                    showBackgroundTasks = true
                 }
             )
         }
@@ -516,7 +522,7 @@ fun ChatScreen(
                                 onClick = {
                                     val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Eva la sang...")
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ${com.rushikesh.eva.config.AppBrandName}...")
                                     }
                                     runCatching { speechLauncher.launch(i) }
                                 },
@@ -566,14 +572,14 @@ fun ChatScreen(
                             style = TextStyle(brush = EvaColors.GeminiBrush, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Aaj kay madat karu?", fontSize = 21.sp, color = EvaColors.TextMuted)
+                        Text("How can I help you today?", fontSize = 21.sp, color = EvaColors.TextMuted)
                         Spacer(Modifier.height(26.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SuggestionPill("Eva Live suru kar") { onStartVoiceCall() }
-                            SuggestionPill("Image banav") { onToggleImageGen() }
-                            SuggestionPill("Photo samjav") { cameraLauncher.launch(null) }
-                            SuggestionPill("PDF / File vach") { fileLauncher.launch(arrayOf("application/pdf", "text/*")) }
-                            SuggestionPill("Aajcha plan sang") { onSend("Aajcha plan aani reminders sang") }
+                            SuggestionPill("Start ${com.rushikesh.eva.config.AppBrandName} Live") { onStartVoiceCall() }
+                            SuggestionPill("Generate image") { onToggleImageGen() }
+                            SuggestionPill("Analyze photo") { cameraLauncher.launch(null) }
+                            SuggestionPill("Read PDF / file") { fileLauncher.launch(arrayOf("application/pdf", "text/*")) }
+                            SuggestionPill("Today's plan") { onSend("Show my plan and reminders for today") }
                         }
                     }
                 } else {
@@ -655,6 +661,7 @@ fun ChatScreen(
             onDismiss = { showConnectors = false }
         )
     }
+    if (showBackgroundTasks) { BackgroundTasksDialog(onDismiss = { showBackgroundTasks = false }) }
     if (showPhoneControl) {
         PhoneControlDialog(onDismiss = { showPhoneControl = false })
     }
@@ -708,8 +715,16 @@ private fun SuggestionPill(label: String, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = EvaColors.EvaSurface,
-        modifier = Modifier.border(1.dp, EvaColors.BorderSubtle, RoundedCornerShape(50))
-    ) { Text(label, color = EvaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)) }
+        border = BorderStroke(1.dp, EvaColors.BorderSubtle)
+    ) {
+        Text(
+            text = label,
+            color = EvaColors.TextPrimary,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+    }
 }
 
 @Composable
@@ -717,7 +732,7 @@ private fun ActivePillTag(label: String, onClear: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(50),
         color = EvaColors.EvaPrimary.copy(alpha = 0.16f),
-        modifier = Modifier.border(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.5f), RoundedCornerShape(50))
+        border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),

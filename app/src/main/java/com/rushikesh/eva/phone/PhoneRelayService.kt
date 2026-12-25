@@ -1,6 +1,7 @@
 package com.rushikesh.eva.phone
 
 import android.app.Notification
+import android.os.PowerManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -49,12 +50,11 @@ data class PhoneRelayState(
 class PhoneRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollJob: Job? = null
-    private var taskUpdateJob: Job? = null
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val pollClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(32, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
         .build()
 
@@ -95,9 +95,6 @@ class PhoneRelayService : Service() {
         _state.update { it.copy(running = true) }
         if (pollJob == null || pollJob?.isActive != true) {
             pollJob = scope.launch { runPollLoop() }
-        }
-        if (taskUpdateJob == null || taskUpdateJob?.isActive != true) {
-            taskUpdateJob = scope.launch { runTaskUpdatesLoop() }
         }
         return START_STICKY
     }
@@ -177,13 +174,20 @@ class PhoneRelayService : Service() {
 
     private suspend fun runPollLoop() {
         val settingsStore = SettingsStore(applicationContext)
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val persona = if (com.rushikesh.eva.BuildConfig.IS_GURU) "guru" else "eva"
+        val keyLast = "last_task_update_id_$persona"
         while (scope.isActive) {
             try {
                 val base = settingsStore.settingsFlow.first().cleanWorkerUrl().trimEnd('/')
                 val acc = if (EvaAccessibilityService.isRunning.value) "1" else "0"
                 val notif = if (EvaNotificationListener.isEnabled(applicationContext)) "1" else "0"
                 val ovl = if (EvaKillSwitchOverlay.canDraw(applicationContext)) "1" else "0"
-                val url = "$base/api/phone/poll?timeout=20&acc=$acc&notif=$notif&ovl=$ovl&v=3.1.0"
+                val screenOn = pm?.isInteractive ?: true
+                val pollTimeout = if (screenOn) 20 else 45
+                val lastTaskId = prefs.getInt(keyLast, -1)
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=3.8.0&persona=$persona&after_task_id=$lastTaskId"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -194,6 +198,34 @@ class PhoneRelayService : Service() {
                     _state.update { it.copy(connected = true) }
                     val raw = resp.body?.string().orEmpty()
                     val root = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
+                    val tuObj = root?.get("task_updates")?.takeIf { it.isJsonObject }?.asJsonObject
+                    if (tuObj != null) {
+                        val latestId = tuObj.get("latest_id")?.asInt ?: lastTaskId
+                        if (lastTaskId < 0) {
+                            prefs.edit().putInt(keyLast, latestId.coerceAtLeast(0)).apply()
+                        } else {
+                            val arr = tuObj.getAsJsonArray("updates")
+                            var maxSeen = lastTaskId
+                            if (arr != null) {
+                                for (el in arr) {
+                                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                    val uid = obj.get("id")?.asInt ?: continue
+                                    val tid = obj.get("task_id")?.asString.orEmpty()
+                                    val title = obj.get("title")?.asString.orEmpty().ifBlank { "Task" }
+                                    val summary = obj.get("summary")?.asString.orEmpty()
+                                    val kind = obj.get("kind")?.asString.orEmpty().ifBlank { "progress" }
+                                    if (uid > maxSeen) maxSeen = uid
+                                    if (summary.isNotBlank()) {
+                                        showTaskUpdateNotification(uid, tid, title, summary, kind)
+                                        saveTaskUpdateToChatDb(persona, title, summary, kind)
+                                    }
+                                }
+                            }
+                            if (maxSeen > lastTaskId) {
+                                prefs.edit().putInt(keyLast, maxSeen).apply()
+                            }
+                        }
+                    }
                     val cmd = root?.get("command")?.takeIf { it.isJsonObject }?.asJsonObject
                     if (cmd != null) {
                         stoppedLocally = false
@@ -201,7 +233,7 @@ class PhoneRelayService : Service() {
                         val action = cmd.get("action")?.asString.orEmpty()
                         val args = cmd.get("args")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
 
-                        val pillLabel = "Eva: $action"
+                        val pillLabel = "${com.rushikesh.eva.config.AppBrandName}: $action"
                         _state.update { it.copy(activeTaskLabel = pillLabel) }
                         updateNotification("Running: $action (Tap STOP to halt)")
                         EvaKillSwitchOverlay.show(applicationContext, pillLabel) {
@@ -340,57 +372,8 @@ class PhoneRelayService : Service() {
         }
     }
 
-    private suspend fun runTaskUpdatesLoop() {
-        val settingsStore = SettingsStore(applicationContext)
-        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val persona = if (com.rushikesh.eva.BuildConfig.IS_GURU) "guru" else "eva"
-        val keyLast = "last_task_update_id_$persona"
-        while (scope.isActive) {
-            try {
-                val base = settingsStore.settingsFlow.first().cleanWorkerUrl().trimEnd('/')
-                val lastId = prefs.getInt(keyLast, -1)
-                val url = "$base/api/tasks/updates?persona=$persona&after_id=$lastId"
-                val req = Request.Builder().url(url).get().build()
-                pollClient.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val raw = resp.body?.string().orEmpty()
-                        val root = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
-                        val latestId = root?.get("latest_id")?.asInt ?: lastId
-                        if (lastId < 0) {
-                            prefs.edit().putInt(keyLast, latestId.coerceAtLeast(0)).apply()
-                        } else {
-                            val arr = root?.getAsJsonArray("updates")
-                            var maxSeen = lastId
-                            if (arr != null) {
-                                for (el in arr) {
-                                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                                    val uid = obj.get("id")?.asInt ?: continue
-                                    val tid = obj.get("task_id")?.asString.orEmpty()
-                                    val title = obj.get("title")?.asString.orEmpty().ifBlank { "Task" }
-                                    val summary = obj.get("summary")?.asString.orEmpty()
-                                    val kind = obj.get("kind")?.asString.orEmpty().ifBlank { "progress" }
-                                    if (uid > maxSeen) maxSeen = uid
-                                    if (summary.isNotBlank()) {
-                                        showTaskUpdateNotification(uid, tid, title, summary, kind)
-                                        saveTaskUpdateToChatDb(persona, title, summary, kind)
-                                    }
-                                }
-                            }
-                            if (maxSeen > lastId) {
-                                prefs.edit().putInt(keyLast, maxSeen).apply()
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-            delay(15_000L)
-        }
-    }
-
     override fun onDestroy() {
         pollJob?.cancel()
-        taskUpdateJob?.cancel()
         scope.cancel()
         EvaKillSwitchOverlay.hide(this)
         _state.update { it.copy(running = false, connected = false, activeTaskLabel = null) }

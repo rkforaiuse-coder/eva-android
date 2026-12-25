@@ -196,7 +196,7 @@ fun PhoneControlDialog(onDismiss: () -> Unit) {
                     PermissionRowCard(
                         icon = Icons.Rounded.AccessibilityNew,
                         title = "Screen Agent (Accessibility)",
-                        subtitle = "UI-tree vachun tap, type & scroll (no step limit, Kill Switch ON)",
+                        subtitle = "Reads screen UI to tap, type & scroll (Kill Switch active)",
                         granted = accRunning,
                         onOpen = { runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
                     )

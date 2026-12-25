@@ -198,7 +198,7 @@ fun GalleryDialog(
 
             if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Ajun ekhi image banavleli nahiye.", color = EvaColors.TextMuted)
+                    Text("No generated images yet.", color = EvaColors.TextMuted)
                 }
             } else {
                 LazyVerticalGrid(

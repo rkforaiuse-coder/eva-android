@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,10 +94,10 @@ private fun groupSessions(list: List<ChatSession>): List<Pair<String, List<ChatS
     }
     return buildList {
         if (pinned.isNotEmpty()) add("Pinned" to pinned)
-        if (today.isNotEmpty()) add("Aaj" to today)
-        if (yesterday.isNotEmpty()) add("Kal" to yesterday)
-        if (week.isNotEmpty()) add("Mage 7 divas" to week)
-        if (older.isNotEmpty()) add("Junya" to older)
+        if (today.isNotEmpty()) add("Today" to today)
+        if (yesterday.isNotEmpty()) add("Yesterday" to yesterday)
+        if (week.isNotEmpty()) add("Last 7 days" to week)
+        if (older.isNotEmpty()) add("Older" to older)
     }
 }
 
@@ -118,6 +119,7 @@ fun EvaDrawerContent(
     onOpenConnectors: () -> Unit = {},
     onOpenActionLogs: () -> Unit = {},
     onOpenPhoneControl: () -> Unit = {},
+    onOpenTasks: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val grouped = remember(sessions) { groupSessions(sessions) }
@@ -146,7 +148,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v3.7.0 • BG Tasks + Vid", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v3.8.0 • Tasks UI + Polish", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -187,7 +189,7 @@ fun EvaDrawerContent(
                     Spacer(Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
-                            Text("Chats shodh...", color = EvaColors.TextMuted, fontSize = 13.5.sp)
+                            Text("Search chats...", color = EvaColors.TextMuted, fontSize = 13.5.sp)
                         }
                         BasicTextField(
                             value = searchQuery,
@@ -254,6 +256,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
             DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
+            DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
             DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)
             DrawerFooterItem(Icons.Rounded.Settings, "Settings", onOpenSettings)

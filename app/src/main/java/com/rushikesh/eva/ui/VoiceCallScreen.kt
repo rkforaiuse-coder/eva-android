@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.projection.MediaProjectionManager
@@ -215,8 +216,8 @@ fun VoiceCallScreen(
 
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = EvaColors.EvaSurface.copy(alpha = 0.85f),
-                    modifier = Modifier.border(1.dp, EvaColors.BorderSubtle, RoundedCornerShape(50))
+                    color = EvaColors.EvaSurface.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, EvaColors.BorderSubtle)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -233,12 +234,22 @@ fun VoiceCallScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box {
-                        IconButton(
+                        Surface(
                             onClick = { showVoiceMenu = true },
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(EvaColors.EvaSurface.copy(alpha = 0.8f))
-                        ) { Icon(Icons.Rounded.RecordVoiceOver, "Voice", tint = EvaColors.EvaPrimary) }
+                            shape = CircleShape,
+                            color = EvaColors.EvaSurface.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, EvaColors.BorderSubtle),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.RecordVoiceOver, "Voice", tint = EvaColors.EvaPrimary, modifier = Modifier.size(20.dp))
+                            }
+                        }
                         DropdownMenu(
                             expanded = showVoiceMenu,
                             onDismissRequest = { showVoiceMenu = false },
@@ -259,22 +270,34 @@ fun VoiceCallScreen(
                     }
 
                     if (cameraEnabled) {
-                        IconButton(
+                        Surface(
                             onClick = { useFrontCamera = !useFrontCamera },
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(EvaColors.EvaSurface.copy(alpha = 0.8f))
-                        ) { Icon(Icons.Rounded.FlipCameraAndroid, "Flip", tint = EvaColors.TextPrimary) }
+                            shape = CircleShape,
+                            color = EvaColors.EvaSurface.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, EvaColors.BorderSubtle),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.FlipCameraAndroid, "Flip", tint = EvaColors.TextPrimary, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
 
-                    IconButton(
+                    Surface(
                         onClick = onCycleAudioRoute,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(EvaColors.EvaSurface.copy(alpha = 0.8f))
+                        shape = CircleShape,
+                        color = EvaColors.EvaSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, EvaColors.BorderSubtle),
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        val icon = when (callState.audioRoute) {
-                            AudioOutputRoute.AUTO_BT -> Icons.Rounded.BluetoothAudio
-                            AudioOutputRoute.SPEAKER -> Icons.Rounded.VolumeUp
-                            AudioOutputRoute.EARPIECE -> Icons.Rounded.Hearing
+                        Box(contentAlignment = Alignment.Center) {
+                            val icon = when (callState.audioRoute) {
+                                AudioOutputRoute.AUTO_BT -> Icons.Rounded.BluetoothAudio
+                                AudioOutputRoute.SPEAKER -> Icons.Rounded.VolumeUp
+                                AudioOutputRoute.EARPIECE -> Icons.Rounded.Hearing
+                            }
+                            Icon(icon, "Audio Route", tint = EvaColors.TextPrimary, modifier = Modifier.size(20.dp))
                         }
-                        Icon(icon, "Route", tint = EvaColors.TextPrimary)
                     }
                 }
             }
@@ -350,7 +373,7 @@ fun VoiceCallScreen(
                             callState.isSleeping -> "Eva on Hold"
                             callState.aiSpeaking -> "Eva boltey..."
                             callState.userSpeaking -> "Aikatey..."
-                            callState.status == CallStatus.CONNECTED -> if (com.rushikesh.eva.BuildConfig.IS_GURU) "Bola, mi aiktoy" else "Bola, mi aikatey"
+                            callState.status == CallStatus.CONNECTED -> "Go ahead, I'm listening"
                             else -> callState.statusText.ifBlank { "Connecting..." }
                         }
                         Text(
@@ -470,7 +493,7 @@ fun VoiceCallScreen(
                             }
                             Box(modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp)) {
                                 if (draft.isEmpty()) {
-                                    Text("Call chalu astana type kar...", color = EvaColors.TextMuted, fontSize = 14.sp)
+                                    Text("Type a message during the call...", color = EvaColors.TextMuted, fontSize = 14.sp)
                                 }
                                 BasicTextField(
                                     value = draft,
@@ -581,16 +604,16 @@ private fun MiniToggleChip(label: String, active: Boolean, icon: ImageVector? = 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (active) EvaColors.EvaPrimary.copy(alpha = 0.18f) else EvaColors.EvaSurface.copy(alpha = 0.72f),
-        modifier = Modifier.border(1.dp, if (active) EvaColors.EvaPrimary.copy(alpha = 0.55f) else EvaColors.BorderSubtle, RoundedCornerShape(50))
+        color = if (active) EvaColors.EvaPrimary.copy(alpha = 0.16f) else EvaColors.EvaSurface.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, if (active) EvaColors.EvaPrimary.copy(alpha = 0.5f) else EvaColors.BorderSubtle)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            if (icon != null) Icon(icon, null, tint = if (active) EvaColors.EvaPrimary else EvaColors.TextMuted, modifier = Modifier.size(13.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) EvaColors.EvaPrimary else EvaColors.TextMuted)
+            if (icon != null) Icon(icon, null, tint = if (active) EvaColors.EvaPrimary else EvaColors.TextMuted, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) EvaColors.EvaPrimary else EvaColors.TextMuted)
         }
     }
 }
