@@ -76,10 +76,6 @@ object EvaApiClient {
                     addProperty("mime", mime)
                 }
                 addProperty("mode", mode)
-                addProperty("trigger", trigger)
-                if (reason.isNotBlank()) addProperty("reason", reason)
-                if (pkg.isNotBlank()) addProperty("pkg", pkg)
-                addProperty("guide_enabled", guideEnabled)
                 add("history", histArr)
             }
             val req = Request.Builder()
@@ -202,6 +198,10 @@ object EvaApiClient {
                 addProperty("image", imageB64)
                 addProperty("mime", mime)
                 addProperty("mode", mode)
+                addProperty("trigger", trigger)
+                if (reason.isNotBlank()) addProperty("reason", reason)
+                if (pkg.isNotBlank()) addProperty("pkg", pkg)
+                addProperty("guide_enabled", guideEnabled)
             }
             val req = Request.Builder()
                 .url("${baseUrl.trimEnd('/')}/api/vision")
