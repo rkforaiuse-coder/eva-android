@@ -24,7 +24,6 @@ import com.rushikesh.eva.BuildConfig
 import com.rushikesh.eva.ui.MainActivity
 import com.rushikesh.eva.voice.CallStatus
 import com.rushikesh.eva.voice.LiveKitVoiceManager
-import com.rushikesh.eva.voice.ScreenMode
 import com.rushikesh.eva.voice.ScreenShareService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +42,8 @@ object EvaFloatingTabOverlay {
     private var params: WindowManager.LayoutParams? = null
     private var statusDot: View? = null
     private var pillLabelTv: TextView? = null
-    private var guidePillBtn: TextView? = null
+    private var vidPillBtn: TextView? = null
+    private var guideExpBtn: TextView? = null
     private var micPillBtn: TextView? = null
     private var micExpBtn: TextView? = null
     private var subtitleTv: TextView? = null
@@ -134,10 +134,10 @@ object EvaFloatingTabOverlay {
                     setOnClickListener { onClick() }
                 }
 
-            val guideBtn = makeChip("Guide", "#1E3A34", "#81C995") {
-                ScreenShareService.cycleScreenMode()
+            val vidBtn = makeChip("Vid", "#2A3244", "#FCD34D") {
+                ScreenShareService.toggleVideoWatch()
             }
-            guidePillBtn = guideBtn
+            vidPillBtn = vidBtn
 
             val chatBtn = makeChip("Chat", "#2A3244", "#A8C7FA") {
                 setExpanded(appCtx, !expanded)
@@ -148,14 +148,15 @@ object EvaFloatingTabOverlay {
             micPillBtn = micBtn
 
             val stopBtn = makeChip("STOP", "#D93025", "#FFFFFF") {
-                ScreenShareService.setScreenMode(ScreenMode.QUIET)
+                ScreenShareService.setVideoWatch(false)
+                ScreenShareService.setGuideEnabled(false)
                 PhoneRelayService.triggerEmergencyStop(appCtx)
                 LiveKitVoiceManager.interruptAi()
             }
 
             compact.addView(dot)
             compact.addView(labelTv)
-            compact.addView(guideBtn)
+            compact.addView(vidBtn)
             compact.addView(chatBtn)
             compact.addView(micBtn)
             compact.addView(stopBtn)
@@ -261,10 +262,13 @@ object EvaFloatingTabOverlay {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END
             }
+            val guideExp = makeChip("Guide", "#1E3A34", "#81C995") { ScreenShareService.toggleGuide() }
+            guideExpBtn = guideExp
             val clearVidBtn = makeChip("Clear Vid", "#3B2630", "#F28B82") { ScreenShareService.clearWatchBuffer() }
-            val micExp = makeChip("Mute Mic", "#22362B", "#81C995") { LiveKitVoiceManager.toggleMute() }
+            val micExp = makeChip("Mic", "#22362B", "#81C995") { LiveKitVoiceManager.toggleMute() }
             micExpBtn = micExp
-            val minBtn = makeChip("Minimize", "#282B34", "#C4C7C5") { setExpanded(appCtx, false) }
+            val minBtn = makeChip("Min", "#282B34", "#C4C7C5") { setExpanded(appCtx, false) }
+            quickRow.addView(guideExp)
             quickRow.addView(clearVidBtn)
             quickRow.addView(micExp)
             quickRow.addView(minBtn)
@@ -370,7 +374,10 @@ object EvaFloatingTabOverlay {
             ScreenShareService.isSharing.collectLatest { updateLabels() }
         })
         observeJobs.add(sc.launch {
-            ScreenShareService.screenMode.collectLatest { updateLabels() }
+            ScreenShareService.isVideoWatchMode.collectLatest { updateLabels() }
+        })
+        observeJobs.add(sc.launch {
+            ScreenShareService.guideEnabled.collectLatest { updateLabels() }
         })
         observeJobs.add(sc.launch {
             ScreenShareService.watchStatus.collectLatest { updateLabels() }
@@ -424,47 +431,35 @@ object EvaFloatingTabOverlay {
         )
         micPillBtn?.setTextColor(Color.parseColor(if (muted) "#FFB4AB" else "#81C995"))
 
-        val sm = ScreenShareService.screenMode.value
+        val vidOn = ScreenShareService.isVideoWatchMode.value
+        val guideOn = ScreenShareService.guideEnabled.value
         val ws = ScreenShareService.watchStatus.value
-        guidePillBtn?.visibility = if (sharing) View.VISIBLE else View.GONE
-        guidePillBtn?.text = when (sm) {
-            ScreenMode.GUIDE -> "Guide"
-            ScreenMode.WATCH -> "Watch"
-            ScreenMode.QUIET -> "Quiet"
-        }
-        (guidePillBtn?.background as? GradientDrawable)?.setColor(
-            Color.parseColor(
-                when (sm) {
-                    ScreenMode.GUIDE -> "#1E3A34"
-                    ScreenMode.WATCH -> "#3A2E14"
-                    ScreenMode.QUIET -> "#282B34"
-                }
-            )
+
+        vidPillBtn?.visibility = if (sharing) View.VISIBLE else View.GONE
+        vidPillBtn?.text = if (vidOn) "Vid ON" else "Vid"
+        (vidPillBtn?.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (vidOn) "#3A2E14" else "#2A3244")
         )
-        guidePillBtn?.setTextColor(
-            Color.parseColor(
-                when (sm) {
-                    ScreenMode.GUIDE -> "#81C995"
-                    ScreenMode.WATCH -> "#FCD34D"
-                    ScreenMode.QUIET -> "#9AA0A6"
-                }
-            )
+        vidPillBtn?.setTextColor(
+            Color.parseColor(if (vidOn) "#FCD34D" else "#C4C7C5")
         )
 
-        micExpBtn?.text = if (muted) "Unmute Mic" else "Mute Mic"
+        guideExpBtn?.text = if (guideOn) "Guide ON" else "Guide OFF"
+        (guideExpBtn?.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (guideOn) "#1E3A34" else "#282B34")
+        )
+        guideExpBtn?.setTextColor(
+            Color.parseColor(if (guideOn) "#81C995" else "#9AA0A6")
+        )
+
+        micExpBtn?.text = if (muted) "Unmute" else "Mute"
         headerBadgeTv?.text = buildString {
             if (!sharing) {
                 append("Screen OFF")
-            } else if (sm == ScreenMode.WATCH && ws.isNotBlank()) {
-                append(ws)
+            } else if (vidOn) {
+                append(if (ws.isNotBlank()) ws else "Vid Watch ON")
             } else {
-                append(
-                    when (sm) {
-                        ScreenMode.GUIDE -> "Screen • Guide"
-                        ScreenMode.WATCH -> "Screen • Watch"
-                        ScreenMode.QUIET -> "Screen • Quiet"
-                    }
-                )
+                append(if (guideOn) "Screen • Guide ON" else "Screen • Quiet")
             }
             append(" • ")
             append(if (connected) (if (muted) "Voice Muted" else "Voice Live") else "Voice Idle")
@@ -486,7 +481,8 @@ object EvaFloatingTabOverlay {
             params = null
             statusDot = null
             pillLabelTv = null
-            guidePillBtn = null
+            vidPillBtn = null
+            guideExpBtn = null
             micPillBtn = null
             micExpBtn = null
             subtitleTv = null

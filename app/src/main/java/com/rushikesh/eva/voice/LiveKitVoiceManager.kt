@@ -295,6 +295,7 @@ object LiveKitVoiceManager {
     fun sendUserText(rawText: String) {
         val text = rawText.trim()
         if (text.isBlank() || _state.value.status != CallStatus.CONNECTED) return
+        if (ScreenShareService.isVideoWatchMode.value) ScreenShareService.requestImmediateFlush()
         appendTranscript("user", text, null)
         transcriptListener?.invoke(_state.value.sessionId, "user", text, null)
         sendControl(JsonObject().apply {

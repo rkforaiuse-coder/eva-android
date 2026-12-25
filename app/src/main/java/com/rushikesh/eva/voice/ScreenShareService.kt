@@ -28,7 +28,6 @@ import android.os.Looper
 import android.os.Process
 import android.util.Base64
 import androidx.core.app.NotificationCompat
-import com.rushikesh.eva.config.AppBrandName
 import com.rushikesh.eva.data.ImageUtils
 import com.rushikesh.eva.phone.EvaAccessibilityService
 import com.rushikesh.eva.phone.PhoneSafetyGate
@@ -49,8 +48,6 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-enum class ScreenMode { GUIDE, WATCH, QUIET }
-
 class ScreenShareService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var captureJob: Job? = null
@@ -66,7 +63,7 @@ class ScreenShareService : Service() {
     @Volatile private var audioInitAttempted = false
     @Volatile private var audioUnavailableReason = ""
 
-    // Proactive screen-change & stuck detection state (GUIDE mode)
+    // Proactive screen-change & stuck detection state (active when Vid is OFF & Guide is ON)
     private var prevSig: IntArray? = null
     private var lastStablePkg: String = ""
     private var pendingChange = false
@@ -75,9 +72,9 @@ class ScreenShareService : Service() {
     private var lastFrameSentTs = 0L
     private var stuckCount = 0
 
-    // Watch Mode rolling chunk collector (12s audio + up to 4 keyframes)
+    // Dedicated Vid Watch Mode rolling chunk collector (5.5s audio + up to 3 keyframes)
     private val watchLock = Any()
-    private val watchFrames = mutableListOf<Pair<String, String>>() // mime to b64
+    private val watchFrames = mutableListOf<Pair<String, String>>()
     private val watchPcm = ByteArrayOutputStream()
     private var watchChunkStartTs = 0L
     private var watchLastPkg = ""
@@ -112,7 +109,9 @@ class ScreenShareService : Service() {
     }
 
     private fun startAsForeground() {
-        val brand = AppBrandName
+        val brand = runCatching { applicationInfo.loadLabel(packageManager).toString() }
+            .getOrDefault("Eva")
+            .ifBlank { "Eva" }
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -137,6 +136,7 @@ class ScreenShareService : Service() {
     private fun startCapture(resultCode: Int, data: Intent) {
         stopCapture()
         stopped = false
+        activeInstance = this
         audioInitAttempted = false
         audioUnavailableReason = ""
         prevSig = null
@@ -153,8 +153,8 @@ class ScreenShareService : Service() {
             watchChunkStartTs = System.currentTimeMillis()
             watchLastPkg = ""
         }
-        _screenMode.value = ScreenMode.GUIDE
         _guideEnabled.value = true
+        _isVideoWatchMode.value = false
         _watchStatus.value = ""
 
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -196,16 +196,37 @@ class ScreenShareService : Service() {
 
         _isSharing.value = true
         captureJob = scope.launch {
+            var wasVidOn = false
             while (isActive && !stopped) {
+                val vidOn = _isVideoWatchMode.value
+                if (vidOn && !wasVidOn) {
+                    synchronized(watchLock) {
+                        watchFrames.clear()
+                        watchPcm.reset()
+                        watchChunkStartTs = System.currentTimeMillis()
+                    }
+                    _watchStatus.value = "Vid • Live"
+                } else if (!vidOn && wasVidOn) {
+                    runCatching { maybeFlushWatchChunk(force = true) }
+                }
+                wasVidOn = vidOn
+
                 if (LiveKitVoiceManager.state.value.status == CallStatus.CONNECTED) {
                     runCatching { grabAndSendFrame() }
-                    if (_screenMode.value == ScreenMode.WATCH) {
+                    if (vidOn) {
                         ensureAudioCaptureLoop()
-                        maybeFlushWatchChunk()
+                        runCatching { maybeFlushWatchChunk(force = false) }
                     }
                 }
                 delay(800L)
             }
+        }
+    }
+
+    internal fun flushNowAsync() {
+        if (stopped || !_isVideoWatchMode.value) return
+        scope.launch {
+            runCatching { maybeFlushWatchChunk(force = true) }
         }
     }
 
@@ -240,24 +261,24 @@ class ScreenShareService : Service() {
             if (ar.state != AudioRecord.STATE_INITIALIZED) {
                 runCatching { ar.release() }
                 audioUnavailableReason = "unsupported"
-                _watchStatus.value = "Visual only (audio init failed)"
+                _watchStatus.value = "Vid • Visual only"
                 return
             }
             audioRecord = ar
             ar.startRecording()
             audioJob = scope.launch(Dispatchers.IO) {
-                val buf = ByteArray(3200) // ~100ms @ 16kHz PCM16
+                val buf = ByteArray(3200)
                 while (isActive && !stopped) {
                     val read = runCatching { ar.read(buf, 0, buf.size) }.getOrDefault(-1)
                     if (read > 0) {
-                        if (_screenMode.value == ScreenMode.WATCH &&
+                        if (_isVideoWatchMode.value &&
                             LiveKitVoiceManager.state.value.status == CallStatus.CONNECTED
                         ) {
                             val curPkg = runCatching { EvaAccessibilityService.instance?.getCurrentPackage().orEmpty() }.getOrDefault("")
                             val skip = (curPkg == packageName) || (curPkg.isNotBlank() && PhoneSafetyGate.isPackageBlocked(curPkg))
                             if (!skip) {
                                 synchronized(watchLock) {
-                                    if (watchPcm.size() < 16000 * 2 * 18) {
+                                    if (watchPcm.size() < 16000 * 2 * 10) {
                                         watchPcm.write(buf, 0, read)
                                     }
                                 }
@@ -270,7 +291,7 @@ class ScreenShareService : Service() {
             }
         } catch (_: Throwable) {
             audioUnavailableReason = "unsupported"
-            _watchStatus.value = "Visual only (audio blocked)"
+            _watchStatus.value = "Vid • Visual only"
         }
     }
 
@@ -292,28 +313,29 @@ class ScreenShareService : Service() {
         out.put("WAVE".toByteArray(Charsets.US_ASCII))
         out.put("fmt ".toByteArray(Charsets.US_ASCII))
         out.putInt(16)
-        out.putShort(1.toShort()) // PCM
-        out.putShort(1.toShort()) // Mono
-        out.putInt(16000)         // Sample rate
-        out.putInt(32000)         // Byte rate (16000 * 1 * 2)
-        out.putShort(2.toShort()) // Block align
-        out.putShort(16.toShort()) // Bits per sample
+        out.putShort(1.toShort())
+        out.putShort(1.toShort())
+        out.putInt(16000)
+        out.putInt(32000)
+        out.putShort(2.toShort())
+        out.putShort(16.toShort())
         out.put("data".toByteArray(Charsets.US_ASCII))
         out.putInt(dataLen)
         out.put(pcm, 0, dataLen)
         return out.array() to rms
     }
 
-    private fun maybeFlushWatchChunk() {
+    private fun maybeFlushWatchChunk(force: Boolean) {
         val now = System.currentTimeMillis()
         var framesToSend: List<Pair<String, String>> = emptyList()
         var pcmToSend = ByteArray(0)
-        var chunkSec = 12f
+        var chunkSec = 5.5f
         var pkg = ""
         synchronized(watchLock) {
             if (watchChunkStartTs == 0L) watchChunkStartTs = now
             val elapsed = now - watchChunkStartTs
-            if (elapsed < WATCH_CHUNK_MS) return
+            val minWait = if (force) 1200L else WATCH_CHUNK_MS
+            if (elapsed < minWait) return
             if (watchFrames.isEmpty() && watchPcm.size() == 0) {
                 watchChunkStartTs = now
                 return
@@ -322,7 +344,7 @@ class ScreenShareService : Service() {
             watchFrames.clear()
             pcmToSend = watchPcm.toByteArray()
             watchPcm.reset()
-            chunkSec = (elapsed / 1000f).coerceIn(1f, 30f)
+            chunkSec = (elapsed / 1000f).coerceIn(1f, 20f)
             pkg = watchLastPkg
             watchChunkStartTs = now
         }
@@ -337,9 +359,9 @@ class ScreenShareService : Service() {
         val audioB64 = if (audioState == "ok") Base64.encodeToString(wavBytes, Base64.NO_WRAP) else ""
         watchChunksSent++
         _watchStatus.value = when (audioState) {
-            "ok" -> "Watch • Audio OK ($watchChunksSent)"
-            "blocked_or_muted" -> "Watch • Muted/DRM ($watchChunksSent)"
-            else -> "Watch • Visual ($watchChunksSent)"
+            "ok" -> "Vid • Audio OK ($watchChunksSent)"
+            "blocked_or_muted" -> "Vid • Muted/DRM ($watchChunksSent)"
+            else -> "Vid • Visual ($watchChunksSent)"
         }
         LiveKitVoiceManager.sendWatchChunk(
             pkg = pkg,
@@ -402,13 +424,17 @@ class ScreenShareService : Service() {
                 val mad = meanAbsDiff(prevSig, sig)
                 val pkgChanged = curPkg.isNotBlank() && curPkg != lastStablePkg
                 val inSelfApp = (curPkg == packageName)
-                val mode = _screenMode.value
+                val vidOn = _isVideoWatchMode.value
+                val activeGuide = _guideEnabled.value && !vidOn
 
-                val shouldSendFrame = !hadPrev || mad >= 4.0 || pkgChanged || (now - lastFrameSentTs >= 2400L)
+                // Keep live visual stream extra responsive while Vid ON so Eva sees current video frame instantly
+                val liveIntervalMs = if (vidOn) 1600L else 2400L
+                val madFloor = if (vidOn) 3.0 else 4.0
+                val shouldSendFrame = !hadPrev || mad >= madFloor || pkgChanged || (now - lastFrameSentTs >= liveIntervalMs)
                 var trigger = false
                 var reason = ""
 
-                if (!inSelfApp && mode == ScreenMode.GUIDE) {
+                if (!inSelfApp && activeGuide) {
                     if (!pendingChange && hadPrev && (mad >= 10.0 || pkgChanged)) {
                         pendingChange = true
                         changeStartTs = now
@@ -433,21 +459,20 @@ class ScreenShareService : Service() {
                     pendingChange = false
                 }
 
-                // Collect up to 4 clear keyframes per 12s Watch Mode chunk
-                if (!inSelfApp && mode == ScreenMode.WATCH) {
+                if (!inSelfApp && vidOn) {
                     var needKeyframe = false
                     synchronized(watchLock) {
                         if (curPkg.isNotBlank()) watchLastPkg = curPkg
                         val elapsed = now - watchChunkStartTs
                         if (watchFrames.isEmpty()) needKeyframe = true
-                        else if (watchFrames.size < 4 && (mad >= 10.0 || pkgChanged)) needKeyframe = true
-                        else if (watchFrames.size == 1 && elapsed >= WATCH_CHUNK_MS - 1800L) needKeyframe = true
+                        else if (watchFrames.size < 3 && (mad >= 9.0 || pkgChanged)) needKeyframe = true
+                        else if (watchFrames.size == 1 && elapsed >= WATCH_CHUNK_MS - 1400L) needKeyframe = true
                     }
                     if (needKeyframe) {
-                        val (wScaled, wB64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 768, quality = 60)
+                        val (wScaled, wB64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 768, quality = 58)
                         if (wScaled !== cropped) wScaled.recycle()
                         synchronized(watchLock) {
-                            if (watchFrames.size < 4) watchFrames.add("image/jpeg" to wB64)
+                            if (watchFrames.size < 3) watchFrames.add("image/jpeg" to wB64)
                         }
                     }
                 }
@@ -466,7 +491,7 @@ class ScreenShareService : Service() {
                         trigger = trigger,
                         reason = reason,
                         pkg = curPkg,
-                        guideEnabled = (mode == ScreenMode.GUIDE)
+                        guideEnabled = activeGuide
                     )
                 }
             } finally {
@@ -477,7 +502,9 @@ class ScreenShareService : Service() {
 
     private fun stopCapture() {
         stopped = true
+        if (activeInstance === this) activeInstance = null
         _isSharing.value = false
+        _isVideoWatchMode.value = false
         audioJob?.cancel()
         audioJob = null
         runCatching { audioRecord?.stop() }
@@ -505,44 +532,48 @@ class ScreenShareService : Service() {
     companion object {
         private const val CHANNEL_ID = "eva_screen_share"
         private const val NOTIF_ID = 4102
-        private const val WATCH_CHUNK_MS = 12_000L
+        private const val WATCH_CHUNK_MS = 5_500L
         private const val ACTION_STOP = "com.rushikesh.eva.STOP_SCREEN_SHARE"
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_DATA = "result_data"
 
+        @Volatile private var activeInstance: ScreenShareService? = null
+
         private val _isSharing = MutableStateFlow(false)
         val isSharing: StateFlow<Boolean> = _isSharing.asStateFlow()
-
-        private val _screenMode = MutableStateFlow(ScreenMode.GUIDE)
-        val screenMode: StateFlow<ScreenMode> = _screenMode.asStateFlow()
 
         private val _guideEnabled = MutableStateFlow(true)
         val guideEnabled: StateFlow<Boolean> = _guideEnabled.asStateFlow()
 
+        private val _isVideoWatchMode = MutableStateFlow(false)
+        val isVideoWatchMode: StateFlow<Boolean> = _isVideoWatchMode.asStateFlow()
+
         private val _watchStatus = MutableStateFlow("")
         val watchStatus: StateFlow<String> = _watchStatus.asStateFlow()
 
-        fun setScreenMode(mode: ScreenMode) {
-            _screenMode.value = mode
-            _guideEnabled.value = (mode == ScreenMode.GUIDE)
-        }
-
-        fun cycleScreenMode() {
-            val next = when (_screenMode.value) {
-                ScreenMode.GUIDE -> ScreenMode.WATCH
-                ScreenMode.WATCH -> ScreenMode.QUIET
-                ScreenMode.QUIET -> ScreenMode.GUIDE
-            }
-            setScreenMode(next)
-        }
-
         fun setGuideEnabled(enabled: Boolean) {
-            setScreenMode(if (enabled) ScreenMode.GUIDE else ScreenMode.QUIET)
+            _guideEnabled.value = enabled
+        }
+
+        fun toggleGuide() {
+            _guideEnabled.value = !_guideEnabled.value
+        }
+
+        fun setVideoWatch(enabled: Boolean) {
+            _isVideoWatchMode.value = enabled
+        }
+
+        fun toggleVideoWatch() {
+            _isVideoWatchMode.value = !_isVideoWatchMode.value
+        }
+
+        fun requestImmediateFlush() {
+            activeInstance?.flushNowAsync()
         }
 
         fun clearWatchBuffer() {
             LiveKitVoiceManager.resetWatchBuffer()
-            _watchStatus.value = "Watch buffer cleared"
+            _watchStatus.value = "Vid buffer cleared"
         }
 
         fun start(context: Context, resultCode: Int, data: Intent) {
