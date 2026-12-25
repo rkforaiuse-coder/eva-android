@@ -80,7 +80,17 @@ class PhoneRelayService : Service() {
         ensureChannel()
         val notif = buildNotification(subtitle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            val hasLoc = LocationMapsHelper.hasLocationPermission(this)
+            val fgsType = if (hasLoc && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+            try {
+                startForeground(NOTIF_ID, notif, fgsType)
+            } catch (_: SecurityException) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            }
         } else {
             startForeground(NOTIF_ID, notif)
         }

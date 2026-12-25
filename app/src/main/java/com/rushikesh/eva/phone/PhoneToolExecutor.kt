@@ -29,6 +29,10 @@ object PhoneToolExecutor {
         return runCatching {
             when (act) {
                 "open_app" -> openApp(context, args.str("app").ifBlank { args.str("query") })
+                "get_location", "location", "gps" -> LocationMapsHelper.getLocation(context, args)
+                "maps_navigate", "navigate", "directions" -> LocationMapsHelper.navigate(context, args)
+                "maps_search", "find_place", "maps" -> LocationMapsHelper.search(context, args)
+                "maps_open_pin", "open_pin", "share_location" -> LocationMapsHelper.openPin(context, args)
                 "list_apps" -> listApps(context, args.str("query"))
                 "set_alarm" -> setAlarm(context, args.intVal("hour", 7), args.intVal("minute", 0), args.str("text", "Eva Alarm"))
                 "set_timer" -> setTimer(context, args.intVal("seconds", 60), args.str("text", "Eva Timer"))

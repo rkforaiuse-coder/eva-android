@@ -146,7 +146,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v3.2.1 • MCP + Phone", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v3.4.0 • MCP + GPS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 

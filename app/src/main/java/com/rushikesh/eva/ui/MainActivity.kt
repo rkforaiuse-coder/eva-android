@@ -148,9 +148,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var locationPromptedOnce = false
+
+    private fun requestLocationPermissionOnceIfNeeded() {
+        if (locationPromptedOnce) return
+        val prefs = getSharedPreferences("eva_runtime_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("loc_prompted_v34", false)) {
+            locationPromptedOnce = true
+            return
+        }
+        val fine = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        locationPromptedOnce = true
+        if (!fine && !coarse) {
+            prefs.edit().putBoolean("loc_prompted_v34", true).apply()
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                9101
+            )
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         EvaFloatingTabOverlay.hide(this)
+        requestLocationPermissionOnceIfNeeded()
     }
 
     override fun onStop() {
