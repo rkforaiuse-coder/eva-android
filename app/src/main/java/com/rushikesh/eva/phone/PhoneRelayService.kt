@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -15,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.rushikesh.eva.data.ChatDbHelper
 import com.rushikesh.eva.data.SettingsStore
 import com.rushikesh.eva.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +36,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 data class PhoneRelayState(
@@ -46,6 +49,7 @@ data class PhoneRelayState(
 class PhoneRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollJob: Job? = null
+    private var taskUpdateJob: Job? = null
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val pollClient = OkHttpClient.Builder()
@@ -67,11 +71,33 @@ class PhoneRelayService : Service() {
                 handleEmergencyStop()
                 return START_STICKY
             }
+            ACTION_STOP_BG_TASK -> {
+                val tid = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
+                if (tid.isNotBlank()) {
+                    scope.launch {
+                        runCatching {
+                            val base = SettingsStore(applicationContext).settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                            val req = Request.Builder()
+                                .url("$base/api/tasks/$tid/stop")
+                                .post("{}".toRequestBody(jsonMedia))
+                                .build()
+                            pollClient.newCall(req).execute().close()
+                        }
+                        launch(Dispatchers.Main) {
+                            Toast.makeText(applicationContext, "Background task $tid stopped", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                return START_STICKY
+            }
         }
         startForegroundSafe("Phone Bridge active")
         _state.update { it.copy(running = true) }
         if (pollJob == null || pollJob?.isActive != true) {
             pollJob = scope.launch { runPollLoop() }
+        }
+        if (taskUpdateJob == null || taskUpdateJob?.isActive != true) {
+            taskUpdateJob = scope.launch { runTaskUpdatesLoop() }
         }
         return START_STICKY
     }
@@ -220,8 +246,151 @@ class PhoneRelayService : Service() {
         }
     }
 
+    private fun ensureTaskChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(TASK_CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    TASK_CHANNEL_ID,
+                    "${com.rushikesh.eva.config.AppBrandName} Background Tasks",
+                    NotificationManager.IMPORTANCE_HIGH
+                )
+            )
+        }
+    }
+
+    private fun showTaskUpdateNotification(updateId: Int, taskId: String, title: String, summary: String, kind: String) {
+        ensureTaskChannel()
+        val brand = com.rushikesh.eva.config.AppBrandName
+        val openPi = PendingIntent.getActivity(
+            this,
+            6000 + (updateId % 400),
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val prefix = if (kind == "completed") "$brand Done:" else "$brand Update:"
+        val builder = NotificationCompat.Builder(this, TASK_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("$prefix $title")
+            .setContentText(summary.take(120))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+
+        if (kind != "completed" && taskId.isNotBlank()) {
+            val stopIntent = Intent(this, PhoneRelayService::class.java).apply {
+                action = ACTION_STOP_BG_TASK
+                putExtra(EXTRA_TASK_ID, taskId)
+            }
+            val stopPi = PendingIntent.getService(
+                this,
+                7000 + (updateId % 400),
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "Stop Task", stopPi)
+        }
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(4200 + (updateId % 500), builder.build())
+    }
+
+    private fun saveTaskUpdateToChatDb(persona: String, title: String, summary: String, kind: String) {
+        runCatching {
+            val helper = ChatDbHelper(applicationContext)
+            val db = helper.writableDatabase
+            val now = System.currentTimeMillis()
+            val sid = "bg_tasks_$persona"
+            val tag = if (kind == "completed") "[Completed]" else "[Update]"
+            val body = "$tag $title\n\n$summary"
+
+            val cur = db.rawQuery("SELECT id FROM sessions WHERE id = ?", arrayOf(sid))
+            val exists = cur.use { it.moveToFirst() }
+            if (!exists) {
+                val scv = ContentValues().apply {
+                    put("id", sid)
+                    put("persona", persona)
+                    put("title", "Background Tasks")
+                    put("created_at_ms", now)
+                    put("updated_at_ms", now)
+                    put("is_pinned", 1)
+                    put("draft_text", "")
+                }
+                db.insert("sessions", null, scv)
+            } else {
+                val scv = ContentValues().apply { put("updated_at_ms", now) }
+                db.update("sessions", scv, "id = ?", arrayOf(sid))
+            }
+
+            val mcv = ContentValues().apply {
+                put("id", UUID.randomUUID().toString())
+                put("persona", persona)
+                put("role", "assistant")
+                put("text", body)
+                put("image_url", null as String?)
+                put("local_image_b64", null as String?)
+                put("timestamp_ms", now)
+                put("is_error", 0)
+                put("source", "bg_task")
+                put("session_id", sid)
+            }
+            db.insert("messages", null, mcv)
+            helper.close()
+        }
+    }
+
+    private suspend fun runTaskUpdatesLoop() {
+        val settingsStore = SettingsStore(applicationContext)
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val persona = if (com.rushikesh.eva.BuildConfig.IS_GURU) "guru" else "eva"
+        val keyLast = "last_task_update_id_$persona"
+        while (scope.isActive) {
+            try {
+                val base = settingsStore.settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                val lastId = prefs.getInt(keyLast, -1)
+                val url = "$base/api/tasks/updates?persona=$persona&after_id=$lastId"
+                val req = Request.Builder().url(url).get().build()
+                pollClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val raw = resp.body?.string().orEmpty()
+                        val root = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
+                        val latestId = root?.get("latest_id")?.asInt ?: lastId
+                        if (lastId < 0) {
+                            prefs.edit().putInt(keyLast, latestId.coerceAtLeast(0)).apply()
+                        } else {
+                            val arr = root?.getAsJsonArray("updates")
+                            var maxSeen = lastId
+                            if (arr != null) {
+                                for (el in arr) {
+                                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                    val uid = obj.get("id")?.asInt ?: continue
+                                    val tid = obj.get("task_id")?.asString.orEmpty()
+                                    val title = obj.get("title")?.asString.orEmpty().ifBlank { "Task" }
+                                    val summary = obj.get("summary")?.asString.orEmpty()
+                                    val kind = obj.get("kind")?.asString.orEmpty().ifBlank { "progress" }
+                                    if (uid > maxSeen) maxSeen = uid
+                                    if (summary.isNotBlank()) {
+                                        showTaskUpdateNotification(uid, tid, title, summary, kind)
+                                        saveTaskUpdateToChatDb(persona, title, summary, kind)
+                                    }
+                                }
+                            }
+                            if (maxSeen > lastId) {
+                                prefs.edit().putInt(keyLast, maxSeen).apply()
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            delay(15_000L)
+        }
+    }
+
     override fun onDestroy() {
         pollJob?.cancel()
+        taskUpdateJob?.cancel()
         scope.cancel()
         EvaKillSwitchOverlay.hide(this)
         _state.update { it.copy(running = false, connected = false, activeTaskLabel = null) }
@@ -236,6 +405,9 @@ class PhoneRelayService : Service() {
         const val ACTION_START = "com.rushikesh.eva.phone.START"
         const val ACTION_STOP_SERVICE = "com.rushikesh.eva.phone.STOP_SERVICE"
         const val ACTION_EMERGENCY_STOP = "com.rushikesh.eva.phone.EMERGENCY_STOP"
+        private const val TASK_CHANNEL_ID = "eva_bg_tasks"
+        const val ACTION_STOP_BG_TASK = "com.rushikesh.eva.phone.STOP_BG_TASK"
+        const val EXTRA_TASK_ID = "task_id"
 
         @Volatile
         private var stoppedLocally = false
