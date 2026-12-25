@@ -42,6 +42,7 @@ object EvaFloatingTabOverlay {
     private var params: WindowManager.LayoutParams? = null
     private var statusDot: View? = null
     private var pillLabelTv: TextView? = null
+    private var guidePillBtn: TextView? = null
     private var micPillBtn: TextView? = null
     private var micExpBtn: TextView? = null
     private var subtitleTv: TextView? = null
@@ -109,7 +110,7 @@ object EvaFloatingTabOverlay {
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                maxWidth = d(135)
+                maxWidth = d(96)
                 setPadding(0, 0, d(8), 0)
             }
             pillLabelTv = labelTv
@@ -132,6 +133,11 @@ object EvaFloatingTabOverlay {
                     setOnClickListener { onClick() }
                 }
 
+            val guideBtn = makeChip("Guide", "#1E3A34", "#81C995") {
+                ScreenShareService.setGuideEnabled(!ScreenShareService.guideEnabled.value)
+            }
+            guidePillBtn = guideBtn
+
             val chatBtn = makeChip("Chat", "#2A3244", "#A8C7FA") {
                 setExpanded(appCtx, !expanded)
             }
@@ -141,12 +147,14 @@ object EvaFloatingTabOverlay {
             micPillBtn = micBtn
 
             val stopBtn = makeChip("STOP", "#D93025", "#FFFFFF") {
+                ScreenShareService.setGuideEnabled(false)
                 PhoneRelayService.triggerEmergencyStop(appCtx)
                 LiveKitVoiceManager.interruptAi()
             }
 
             compact.addView(dot)
             compact.addView(labelTv)
+            compact.addView(guideBtn)
             compact.addView(chatBtn)
             compact.addView(micBtn)
             compact.addView(stopBtn)
@@ -359,6 +367,9 @@ object EvaFloatingTabOverlay {
             ScreenShareService.isSharing.collectLatest { updateLabels() }
         })
         observeJobs.add(sc.launch {
+            ScreenShareService.guideEnabled.collectLatest { updateLabels() }
+        })
+        observeJobs.add(sc.launch {
             PhoneRelayService.state.collectLatest { st ->
                 if (!st.activeTaskLabel.isNullOrBlank()) {
                     actionOverride = st.activeTaskLabel
@@ -407,9 +418,17 @@ object EvaFloatingTabOverlay {
         )
         micPillBtn?.setTextColor(Color.parseColor(if (muted) "#FFB4AB" else "#81C995"))
 
+        val guideOn = ScreenShareService.guideEnabled.value
+        guidePillBtn?.visibility = if (sharing) View.VISIBLE else View.GONE
+        guidePillBtn?.text = if (guideOn) "Guide" else "Quiet"
+        (guidePillBtn?.background as? GradientDrawable)?.setColor(
+            Color.parseColor(if (guideOn) "#1E3A34" else "#282B34")
+        )
+        guidePillBtn?.setTextColor(Color.parseColor(if (guideOn) "#81C995" else "#9AA0A6"))
+
         micExpBtn?.text = if (muted) "Unmute Mic" else "Mute Mic"
         headerBadgeTv?.text = buildString {
-            append(if (sharing) "Screen ON" else "Screen OFF")
+            append(if (sharing) (if (guideOn) "Screen • Guide ON" else "Screen • Quiet") else "Screen OFF")
             append(" • ")
             append(if (connected) (if (muted) "Voice Muted" else "Voice Live") else "Voice Idle")
         }
@@ -430,6 +449,7 @@ object EvaFloatingTabOverlay {
             params = null
             statusDot = null
             pillLabelTv = null
+            guidePillBtn = null
             micPillBtn = null
             micExpBtn = null
             subtitleTv = null

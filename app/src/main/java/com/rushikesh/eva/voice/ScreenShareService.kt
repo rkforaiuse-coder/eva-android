@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -20,7 +21,10 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.rushikesh.eva.config.AppBrandName
 import com.rushikesh.eva.data.ImageUtils
+import com.rushikesh.eva.phone.EvaAccessibilityService
+import com.rushikesh.eva.phone.PhoneSafetyGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 class ScreenShareService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,6 +48,15 @@ class ScreenShareService : Service() {
     private var capW = 0
     private var capH = 0
     @Volatile private var stopped = false
+
+    // Proactive screen-change & stuck detection state
+    private var prevSig: IntArray? = null
+    private var lastStablePkg: String = ""
+    private var pendingChange = false
+    private var changeStartTs = 0L
+    private var lastTriggerTs = 0L
+    private var lastFrameSentTs = 0L
+    private var stuckCount = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,17 +87,18 @@ class ScreenShareService : Service() {
     }
 
     private fun startAsForeground() {
+        val brand = AppBrandName
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Eva Screen Share",
+            "$brand Screen Share",
             NotificationManager.IMPORTANCE_LOW
         )
         nm.createNotificationChannel(channel)
         val notif = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Live Screen Share")
-            .setContentText("Sharing your screen with ${com.rushikesh.eva.config.AppBrandName}")
+            .setContentTitle("$brand Live Screen Share")
+            .setContentText("Sharing your screen with $brand")
             .setOngoing(true)
             .build()
 
@@ -97,6 +112,15 @@ class ScreenShareService : Service() {
     private fun startCapture(resultCode: Int, data: Intent) {
         stopCapture()
         stopped = false
+        prevSig = null
+        lastStablePkg = ""
+        pendingChange = false
+        changeStartTs = 0L
+        lastTriggerTs = 0L
+        lastFrameSentTs = 0L
+        stuckCount = 0
+        _guideEnabled.value = true
+
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val mp = mgr.getMediaProjection(resultCode, data) ?: run {
             stopSelf()
@@ -145,10 +169,37 @@ class ScreenShareService : Service() {
         }
     }
 
+    private fun computeSignature(bmp: Bitmap): IntArray {
+        val tw = 16
+        val th = 28
+        val thumb = Bitmap.createScaledBitmap(bmp, tw, th, true)
+        val pixels = IntArray(tw * th)
+        thumb.getPixels(pixels, 0, tw, 0, 0, tw, th)
+        if (thumb !== bmp) thumb.recycle()
+        return IntArray(pixels.size) { i ->
+            val p = pixels[i]
+            (Color.red(p) * 30 + Color.green(p) * 59 + Color.blue(p) * 11) / 100
+        }
+    }
+
+    private fun meanAbsDiff(a: IntArray?, b: IntArray): Double {
+        if (a == null || a.size != b.size) return 255.0
+        var sum = 0L
+        for (i in a.indices) {
+            sum += abs(a[i] - b[i])
+        }
+        return sum.toDouble() / b.size
+    }
+
     private fun grabAndSendFrame() {
         val reader = imageReader ?: return
         val image = reader.acquireLatestImage() ?: return
         image.use { img ->
+            val curPkg = runCatching { EvaAccessibilityService.instance?.getCurrentPackage().orEmpty() }.getOrDefault("")
+            if (curPkg.isNotBlank() && PhoneSafetyGate.isPackageBlocked(curPkg)) {
+                return
+            }
+
             val plane = img.planes[0]
             val pixelStride = plane.pixelStride
             val rowPadding = plane.rowStride - pixelStride * capW
@@ -161,10 +212,65 @@ class ScreenShareService : Service() {
             } else {
                 padded
             }
-            val (scaled, b64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 720, quality = 55)
-            if (scaled !== cropped) scaled.recycle()
-            cropped.recycle()
-            LiveKitVoiceManager.sendVision(b64, mode = "screen")
+
+            try {
+                val now = System.currentTimeMillis()
+                val sig = computeSignature(cropped)
+                val hadPrev = (prevSig != null)
+                val mad = meanAbsDiff(prevSig, sig)
+                val pkgChanged = curPkg.isNotBlank() && curPkg != lastStablePkg
+                val inSelfApp = (curPkg == packageName)
+
+                val shouldSendFrame = !hadPrev || mad >= 4.0 || pkgChanged || (now - lastFrameSentTs >= 2400L)
+                var trigger = false
+                var reason = ""
+                val guideOn = _guideEnabled.value
+
+                if (!inSelfApp && guideOn) {
+                    if (!pendingChange && hadPrev && (mad >= 10.0 || pkgChanged)) {
+                        pendingChange = true
+                        changeStartTs = now
+                        stuckCount = 0
+                    } else if (pendingChange && (mad < 6.0 || (now - changeStartTs >= 1800L))) {
+                        if (now - lastTriggerTs >= 5500L) {
+                            trigger = true
+                            reason = "changed"
+                            pendingChange = false
+                            lastTriggerTs = now
+                            stuckCount = 0
+                        }
+                    } else if (!pendingChange && hadPrev && stuckCount < 2 &&
+                        (now - maxOf(lastTriggerTs, changeStartTs) >= 12000L)
+                    ) {
+                        trigger = true
+                        reason = "stuck"
+                        lastTriggerTs = now
+                        stuckCount++
+                    }
+                } else {
+                    pendingChange = false
+                }
+
+                prevSig = sig
+                if (curPkg.isNotBlank()) lastStablePkg = curPkg
+
+                if (shouldSendFrame || trigger) {
+                    val (scaled, b64) = ImageUtils.bitmapToJpegBase64(cropped, maxDim = 720, quality = 55)
+                    if (scaled !== cropped) scaled.recycle()
+                    lastFrameSentTs = now
+                    LiveKitVoiceManager.sendVision(
+                        imageB64 = b64,
+                        mode = "screen",
+                        quiet = true,
+                        trigger = trigger,
+                        reason = reason,
+                        pkg = curPkg,
+                        guideEnabled = guideOn
+                    )
+                }
+            } finally {
+                cropped.recycle()
+            }
         }
     }
 
@@ -199,6 +305,13 @@ class ScreenShareService : Service() {
 
         private val _isSharing = MutableStateFlow(false)
         val isSharing: StateFlow<Boolean> = _isSharing.asStateFlow()
+
+        private val _guideEnabled = MutableStateFlow(true)
+        val guideEnabled: StateFlow<Boolean> = _guideEnabled.asStateFlow()
+
+        fun setGuideEnabled(enabled: Boolean) {
+            _guideEnabled.value = enabled
+        }
 
         fun start(context: Context, resultCode: Int, data: Intent) {
             val intent = Intent(context, ScreenShareService::class.java).apply {

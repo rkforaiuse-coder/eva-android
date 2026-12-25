@@ -399,13 +399,24 @@ object LiveKitVoiceManager {
         }
     }
 
-    fun sendVision(imageB64: String, mode: String = "camera", quiet: Boolean = false) {
+    fun sendVision(
+        imageB64: String,
+        mode: String = "camera",
+        quiet: Boolean = false,
+        trigger: Boolean = false,
+        reason: String = "",
+        pkg: String = "",
+        guideEnabled: Boolean = false
+    ) {
         val baseUrl = currentWorkerUrl
         val persona = _state.value.persona
         if (baseUrl.isBlank() || _state.value.status != CallStatus.CONNECTED) return
         scope.launch {
             if (!quiet) _state.update { it.copy(visionStatus = "Sending $mode snapshot...") }
-            val ok = EvaApiClient.sendVisionFrame(baseUrl, persona, imageB64, "image/jpeg", mode)
+            val ok = EvaApiClient.sendVisionFrame(
+                baseUrl, persona, imageB64, "image/jpeg", mode,
+                trigger = trigger, reason = reason, pkg = pkg, guideEnabled = guideEnabled
+            )
             if (!quiet || !ok) {
                 _state.update {
                     it.copy(visionStatus = if (ok) "Eva sees your $mode" else "Vision send failed")

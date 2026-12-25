@@ -76,6 +76,10 @@ object EvaApiClient {
                     addProperty("mime", mime)
                 }
                 addProperty("mode", mode)
+                addProperty("trigger", trigger)
+                if (reason.isNotBlank()) addProperty("reason", reason)
+                if (pkg.isNotBlank()) addProperty("pkg", pkg)
+                addProperty("guide_enabled", guideEnabled)
                 add("history", histArr)
             }
             val req = Request.Builder()
@@ -186,7 +190,11 @@ object EvaApiClient {
         persona: Persona,
         imageB64: String,
         mime: String = "image/jpeg",
-        mode: String = "camera"
+        mode: String = "camera",
+        trigger: Boolean = false,
+        reason: String = "",
+        pkg: String = "",
+        guideEnabled: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val payload = JsonObject().apply {
