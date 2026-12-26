@@ -179,6 +179,30 @@ object LocationMapsHelper {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    fun getPassiveCoords(context: Context): Pair<Double, Double>? {
+        if (!hasLocationPermission(context)) return null
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        if (!lm.isLocationEnabled) return null
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+        }.filter { p -> runCatching { lm.allProviders.contains(p) }.getOrDefault(false) }
+        var best: Location? = null
+        for (p in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+            if (best == null || loc.time > best.time) best = loc
+        }
+        return best?.let { it.latitude to it.longitude }
+    }
+
+    fun getFreshCoords(context: Context): Pair<Double, Double>? {
+        val (loc, _) = getBestLocation(context, forceFresh = true)
+        return loc?.let { it.latitude to it.longitude }
+    }
+
     fun getLocation(context: Context, args: JsonObject): PhoneExecResult {
         val forceFresh = args.boolVal("fresh", false)
         val (loc, err) = getBestLocation(context, forceFresh)

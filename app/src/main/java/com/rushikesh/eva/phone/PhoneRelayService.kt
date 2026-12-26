@@ -178,6 +178,8 @@ class PhoneRelayService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         val persona = if (com.rushikesh.eva.BuildConfig.IS_GURU) "guru" else "eva"
         val keyLast = "last_task_update_id_$persona"
+        val keyDaily = "last_daily_alert_id_$persona"
+        var lastGeoSentMs = 0L
         while (scope.isActive) {
             try {
                 val base = settingsStore.settingsFlow.first().cleanWorkerUrl().trimEnd('/')
@@ -187,7 +189,17 @@ class PhoneRelayService : Service() {
                 val screenOn = pm?.isInteractive ?: true
                 val pollTimeout = if (screenOn) 20 else 45
                 val lastTaskId = prefs.getInt(keyLast, -1)
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=3.8.0&persona=$persona&after_task_id=$lastTaskId"
+                val lastDailyId = prefs.getInt(keyDaily, -1)
+                var geoQs = ""
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastGeoSentMs >= 45_000L) {
+                    val coords = LocationMapsHelper.getPassiveCoords(applicationContext)
+                    if (coords != null) {
+                        geoQs = "&lat=${coords.first}&lng=${coords.second}"
+                        lastGeoSentMs = nowMs
+                    }
+                }
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=3.10.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -223,6 +235,35 @@ class PhoneRelayService : Service() {
                             }
                             if (maxSeen > lastTaskId) {
                                 prefs.edit().putInt(keyLast, maxSeen).apply()
+                            }
+                        }
+                    }
+                    val daObj = root?.get("daily_alerts")?.takeIf { it.isJsonObject }?.asJsonObject
+                    if (daObj != null) {
+                        val latestDaily = daObj.get("latest_id")?.asInt ?: lastDailyId
+                        if (lastDailyId < 0) {
+                            prefs.edit().putInt(keyDaily, latestDaily.coerceAtLeast(0)).apply()
+                        } else {
+                            val arr = daObj.getAsJsonArray("alerts")
+                            var maxDaily = lastDailyId
+                            if (arr != null) {
+                                for (el in arr) {
+                                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                    val aid = obj.get("id")?.asInt ?: continue
+                                    val kind = obj.get("kind")?.asString.orEmpty()
+                                    val title = obj.get("title")?.asString.orEmpty().ifBlank { "Daily OS" }
+                                    val body = obj.get("body")?.asString.orEmpty()
+                                    if (aid > maxDaily) maxDaily = aid
+                                    if (body.isNotBlank()) {
+                                        showDailyAlertNotification(aid, kind, title, body)
+                                        if (kind.startsWith("briefing_")) {
+                                            saveDailyBriefingToChatDb(persona, title, body)
+                                        }
+                                    }
+                                }
+                            }
+                            if (maxDaily > lastDailyId) {
+                                prefs.edit().putInt(keyDaily, maxDaily).apply()
                             }
                         }
                     }
@@ -365,6 +406,68 @@ class PhoneRelayService : Service() {
                 put("timestamp_ms", now)
                 put("is_error", 0)
                 put("source", "bg_task")
+                put("session_id", sid)
+            }
+            db.insert("messages", null, mcv)
+            helper.close()
+        }
+    }
+
+    private fun showDailyAlertNotification(alertId: Int, kind: String, title: String, body: String) {
+        ensureTaskChannel()
+        val openPi = PendingIntent.getActivity(
+            this,
+            8000 + (alertId % 400),
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val icon = if (kind == "geo_reminder") android.R.drawable.ic_dialog_map else android.R.drawable.ic_dialog_info
+        val notif = NotificationCompat.Builder(this, TASK_CHANNEL_ID)
+            .setSmallIcon(icon)
+            .setContentTitle("${com.rushikesh.eva.config.AppBrandName} • $title")
+            .setContentText(body.take(120))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(6200 + (alertId % 400), notif)
+    }
+
+    private fun saveDailyBriefingToChatDb(persona: String, title: String, body: String) {
+        runCatching {
+            val helper = ChatDbHelper(applicationContext)
+            val db = helper.writableDatabase
+            val now = System.currentTimeMillis()
+            val sid = "daily_briefings_$persona"
+            val cur = db.rawQuery("SELECT id FROM sessions WHERE id = ?", arrayOf(sid))
+            val exists = cur.use { it.moveToFirst() }
+            if (!exists) {
+                val scv = ContentValues().apply {
+                    put("id", sid)
+                    put("persona", persona)
+                    put("title", "Daily Briefings")
+                    put("created_at_ms", now)
+                    put("updated_at_ms", now)
+                    put("is_pinned", 1)
+                    put("draft_text", "")
+                }
+                db.insert("sessions", null, scv)
+            } else {
+                val scv = ContentValues().apply { put("updated_at_ms", now) }
+                db.update("sessions", scv, "id = ?", arrayOf(sid))
+            }
+            val mcv = ContentValues().apply {
+                put("id", UUID.randomUUID().toString())
+                put("persona", persona)
+                put("role", "assistant")
+                put("text", "[$title]\n\n$body")
+                put("image_url", null as String?)
+                put("local_image_b64", null as String?)
+                put("timestamp_ms", now)
+                put("is_error", 0)
+                put("source", "daily_briefing")
                 put("session_id", sid)
             }
             db.insert("messages", null, mcv)

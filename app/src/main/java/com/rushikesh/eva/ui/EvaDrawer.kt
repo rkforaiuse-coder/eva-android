@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
@@ -120,6 +121,7 @@ fun EvaDrawerContent(
     onOpenConnectors: () -> Unit = {},
     onOpenActionLogs: () -> Unit = {},
     onOpenPhoneControl: () -> Unit = {},
+    onOpenDailyOs: () -> Unit = {},
     onOpenFinance: () -> Unit = {},
     onOpenTasks: () -> Unit = {},
     onOpenSettings: () -> Unit
@@ -150,7 +152,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v3.9.0 • Finance OS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v3.10.0 • Daily OS Pro", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -258,6 +260,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
             DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
+            DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
             DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Savings", onOpenFinance)
             DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)

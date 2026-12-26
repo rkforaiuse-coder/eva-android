@@ -1,6 +1,8 @@
 package com.rushikesh.eva.ui
 
 import android.content.ClipData
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -306,12 +308,14 @@ fun BackgroundTasksDialog(onDismiss: () -> Unit) {
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             shape = RoundedCornerShape(22.dp),
             color = EvaColors.EvaBg,
             border = BorderStroke(1.dp, EvaColors.BorderSubtle)

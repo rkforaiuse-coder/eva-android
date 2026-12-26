@@ -69,10 +69,39 @@ class EvaNotificationListener : NotificationListenerService() {
 
         if (PhoneSafetyGate.isNotificationSensitive(pkg, title, body)) return
 
+        val isOngoing = sbn.isOngoing || ((sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        if (!isOngoing) {
+            maybeIngestDailyDigest(pkg, appLabel, title, body, sbn.postTime)
+        }
+
         val item = SafeNotifItem(pkg, appLabel, title.take(120), body.take(280), sbn.postTime)
         recent.add(0, item)
         while (recent.size > 40) {
             recent.removeAt(recent.lastIndex)
+        }
+    }
+
+    private fun maybeIngestDailyDigest(pkg: String, appLabel: String, title: String, body: String, postTime: Long) {
+        if (pkg.startsWith("android") || pkg.startsWith("com.android.systemui")) return
+        val full = "$title $body"
+        if (OTP_BLOCK.containsMatchIn(full)) return
+        if (PROMO_BLOCK.containsMatchIn(full)) return
+        finScope.launch {
+            runCatching {
+                val base = SettingsStore(applicationContext).settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                val payload = JsonObject().apply {
+                    addProperty("pkg", pkg)
+                    addProperty("app_name", appLabel)
+                    addProperty("title", title.take(120))
+                    addProperty("body", body.take(300))
+                    addProperty("ts_ms", postTime)
+                }
+                val req = Request.Builder()
+                    .url("$base/api/daily/notif/ingest")
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+                finClient.newCall(req).execute().close()
+            }
         }
     }
 

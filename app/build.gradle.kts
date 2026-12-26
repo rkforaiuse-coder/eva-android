@@ -12,8 +12,8 @@ android {
         applicationId = "com.rushikesh.eva"
         minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "3.9.0"
+        versionCode = 18
+        versionName = "3.10.0"
     }
 
     flavorDimensions += "persona"

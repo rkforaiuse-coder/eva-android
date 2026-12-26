@@ -19,12 +19,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,9 +159,7 @@ private val QUICK_CATS = listOf(
 )
 
 private fun fmtInr(v: Double): String {
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
-        maximumFractionDigits = 0
-    }
+    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
     val sign = if (v < 0) "-" else ""
     return "${sign}₹${nf.format(kotlin.math.abs(v))}"
 }
@@ -192,10 +192,9 @@ fun FinanceDialog(onDismiss: () -> Unit) {
     var data by remember { mutableStateOf(FinDashboardData(month = monthKey)) }
     var loading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    var activeTab by remember { mutableStateOf("overview") } // overview, transactions, savings
+    var activeTab by remember { mutableStateOf("overview") }
     var txFilter by remember { mutableStateOf("all") }
 
-    // Forms
     var showAddTx by remember { mutableStateOf(false) }
     var txTypeInput by remember { mutableStateOf("expense") }
     var txAmtInput by remember { mutableStateOf("") }
@@ -213,7 +212,6 @@ fun FinanceDialog(onDismiss: () -> Unit) {
 
     var contributeGoal by remember { mutableStateOf<FinGoal?>(null) }
     var contributeAmt by remember { mutableStateOf("") }
-
     var recatTx by remember { mutableStateOf<FinTx?>(null) }
 
     suspend fun baseUrl(): String =
@@ -352,9 +350,7 @@ fun FinanceDialog(onDismiss: () -> Unit) {
         if (data.categories.isNotEmpty()) {
             appendLine()
             appendLine("Expenses by Category:")
-            data.categories.forEach { c ->
-                appendLine("- ${c.category}: ${fmtInr(c.total)} (${c.count} txns)")
-            }
+            data.categories.forEach { c -> appendLine("- ${c.category}: ${fmtInr(c.total)} (${c.count} txns)") }
         }
     }
 
@@ -369,63 +365,98 @@ fun FinanceDialog(onDismiss: () -> Unit) {
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             shape = RoundedCornerShape(22.dp),
             color = EvaColors.EvaBg,
             border = BorderStroke(1.dp, EvaColors.BorderSubtle)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header
+                // Crisp Single-Line Header
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(21.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Finance & Savings", color = EvaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Auto-tracked by ${com.rushikesh.eva.config.AppBrandName}", color = EvaColors.TextMuted, fontSize = 12.sp)
+                        Text(
+                            "Finance & Savings",
+                            color = EvaColors.TextPrimary,
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Auto-tracked by ${com.rushikesh.eva.config.AppBrandName}",
+                            color = EvaColors.TextMuted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Surface(
                         onClick = { showAddTx = !showAddTx },
                         shape = RoundedCornerShape(50),
-                        color = EvaColors.EvaPrimary.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f))
+                        color = if (showAddTx) EvaColors.EvaPrimary else EvaColors.EvaPrimary.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.5f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, "Add", tint = EvaColors.EvaPrimary, modifier = Modifier.size(16.dp))
-                            Text("Add", color = EvaColors.EvaPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(
+                                if (showAddTx) Icons.Rounded.Close else Icons.Rounded.Add,
+                                "Add",
+                                tint = if (showAddTx) Color(0xFF0A0F1A) else EvaColors.EvaPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                if (showAddTx) "Close" else "Add",
+                                color = if (showAddTx) Color(0xFF0A0F1A) else EvaColors.EvaPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = { scope.launch { loadDashboard() } }) {
-                        Icon(Icons.Rounded.Refresh, "Refresh", tint = EvaColors.TextSecondary)
+                    IconButton(onClick = { scope.launch { loadDashboard() } }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Refresh, "Refresh", tint = EvaColors.TextSecondary, modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, "Close", tint = EvaColors.TextSecondary)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Close, "Close", tint = EvaColors.TextSecondary, modifier = Modifier.size(20.dp))
                     }
                 }
 
                 HorizontalDivider(color = EvaColors.BorderSubtle)
 
-                // Month Selector + Tab Bar
-                Row(
+                // Dedicated Month Selector + Full-Width 3-Segment Tabs
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
                         IconButton(onClick = { monthOffset -= 1 }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ChevronLeft, "Previous month", tint = EvaColors.TextSecondary)
+                            Icon(Icons.Rounded.ChevronLeft, "Previous", tint = EvaColors.TextSecondary)
                         }
-                        Text(monthLabel, color = EvaColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            monthLabel,
+                            color = EvaColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
                         IconButton(
                             onClick = { if (monthOffset < 0) monthOffset += 1 },
                             enabled = monthOffset < 0,
@@ -433,131 +464,172 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                         ) {
                             Icon(
                                 Icons.Rounded.ChevronRight,
-                                "Next month",
-                                tint = if (monthOffset < 0) EvaColors.TextSecondary else EvaColors.TextMuted.copy(alpha = 0.35f)
+                                "Next",
+                                tint = if (monthOffset < 0) EvaColors.TextSecondary else EvaColors.TextMuted.copy(alpha = 0.3f)
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FinPill("Overview", activeTab == "overview") { activeTab = "overview" }
-                        FinPill("Txns", activeTab == "transactions") { activeTab = "transactions" }
-                        FinPill("Savings", activeTab == "savings") { activeTab = "savings" }
-                    }
-                }
-
-                // Add Transaction Form
-                if (showAddTx) {
+                    // Full-width segmented tab bar (no crushing)
                     Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = EvaColors.EvaSurface,
-                        border = BorderStroke(1.dp, EvaColors.BorderSubtle)
+                        border = BorderStroke(1.dp, EvaColors.BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Add Transaction", color = EvaColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("expense" to "Expense", "income" to "Income", "savings" to "Savings").forEach { (k, lbl) ->
-                                    FinPill(lbl, txTypeInput == k) {
-                                        txTypeInput = k
-                                        if (k == "income") txCatInput = "Salary & Income"
-                                        else if (k == "savings") txCatInput = "Investments & Savings"
-                                        else if (txCatInput == "Salary & Income") txCatInput = "Food & Dining"
-                                    }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = txAmtInput,
-                                    onValueChange = { txAmtInput = it },
-                                    label = { Text("Amount (₹)", color = EvaColors.TextMuted) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    singleLine = true,
-                                    colors = tfColors,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = txMerchInput,
-                                    onValueChange = { txMerchInput = it },
-                                    label = { Text("Merchant / Source", color = EvaColors.TextMuted) },
-                                    singleLine = true,
-                                    colors = tfColors,
-                                    modifier = Modifier.weight(1.3f)
-                                )
-                            }
-                            if (txTypeInput == "expense") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    QUICK_CATS.take(8).forEach { c ->
-                                        FinPill(c.substringBefore(" &"), txCatInput == c) { txCatInput = c }
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = txNoteInput,
-                                onValueChange = { txNoteInput = it },
-                                label = { Text("Note (optional)", color = EvaColors.TextMuted) },
-                                singleLine = true,
-                                colors = tfColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                FinPill("Cancel", false) { showAddTx = false }
-                                Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("overview" to "Overview", "transactions" to "Transactions", "savings" to "Savings").forEach { (k, lbl) ->
+                                val sel = activeTab == k
                                 Surface(
-                                    onClick = {
-                                        val amt = txAmtInput.toDoubleOrNull() ?: 0.0
-                                        if (amt <= 0) {
-                                            Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            val body = JsonObject().apply {
-                                                addProperty("tx_type", txTypeInput)
-                                                addProperty("amount", amt)
-                                                addProperty("merchant", txMerchInput.trim().ifBlank { txCatInput })
-                                                addProperty("category", txCatInput)
-                                                addProperty("note", txNoteInput.trim())
-                                            }
-                                            postJson("/api/finance/tx", body, "Transaction saved") {
-                                                txAmtInput = ""
-                                                txMerchInput = ""
-                                                txNoteInput = ""
-                                                showAddTx = false
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    color = EvaColors.EvaPrimary
+                                    onClick = { activeTab = k },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (sel) EvaColors.EvaPrimary.copy(alpha = 0.2f) else Color.Transparent,
+                                    border = if (sel) BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f)) else null,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Save", color = Color(0xFF0A0F1A), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp))
+                                    Text(
+                                        lbl,
+                                        color = if (sel) EvaColors.EvaPrimary else EvaColors.TextSecondary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Body
+                // Scrollable Body (Form + Content cleanly scroll together, never hitting nav bar)
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when {
-                        loading && data.transactions.isEmpty() && data.goals.isEmpty() -> {
+                        loading && data.transactions.isEmpty() && data.goals.isEmpty() && !showAddTx -> {
                             CircularProgressIndicator(color = EvaColors.EvaPrimary, modifier = Modifier.align(Alignment.Center))
                         }
-                        errorMsg != null && data.transactions.isEmpty() -> {
+                        errorMsg != null && data.transactions.isEmpty() && !showAddTx -> {
                             Column(modifier = Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(errorMsg ?: "Error", color = EvaColors.Danger)
+                                Text(errorMsg ?: "Error", color = EvaColors.Danger, fontSize = 14.sp)
                                 Spacer(Modifier.height(10.dp))
                                 FinPill("Retry", true) { scope.launch { loadDashboard() } }
                             }
                         }
                         else -> {
                             LazyColumn(
-                                contentPadding = PaddingValues(14.dp),
+                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 26.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                // Needs Review Banner (always visible at top if any unclear bank SMS/UPI exists)
+                                // Add Transaction Form inside LazyColumn so it scrolls cleanly with IME
+                                if (showAddTx) {
+                                    item(key = "add_tx_card") {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = EvaColors.EvaSurface,
+                                            border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.35f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Text("Add Transaction", color = EvaColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf("expense" to "Expense", "income" to "Income", "savings" to "Savings").forEach { (k, lbl) ->
+                                                        FinPill(lbl, txTypeInput == k) {
+                                                            txTypeInput = k
+                                                            if (k == "income") txCatInput = "Salary & Income"
+                                                            else if (k == "savings") txCatInput = "Investments & Savings"
+                                                            else if (txCatInput == "Salary & Income") txCatInput = "Food & Dining"
+                                                        }
+                                                    }
+                                                }
+                                                // Equal-height single-line fields
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedTextField(
+                                                        value = txAmtInput,
+                                                        onValueChange = { txAmtInput = it },
+                                                        label = { Text("Amount (₹)", color = EvaColors.TextMuted, maxLines = 1) },
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                        singleLine = true,
+                                                        colors = tfColors,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = txMerchInput,
+                                                        onValueChange = { txMerchInput = it },
+                                                        label = { Text("Merchant", color = EvaColors.TextMuted, maxLines = 1) },
+                                                        singleLine = true,
+                                                        colors = tfColors,
+                                                        modifier = Modifier.weight(1.25f)
+                                                    )
+                                                }
+                                                if (txTypeInput == "expense") {
+                                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        QUICK_CATS.take(8).forEach { c ->
+                                                            FinPill(c.substringBefore(" &"), txCatInput == c) { txCatInput = c }
+                                                        }
+                                                    }
+                                                }
+                                                OutlinedTextField(
+                                                    value = txNoteInput,
+                                                    onValueChange = { txNoteInput = it },
+                                                    label = { Text("Note (optional)", color = EvaColors.TextMuted, maxLines = 1) },
+                                                    singleLine = true,
+                                                    colors = tfColors,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    FinPill("Cancel", false) { showAddTx = false }
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Surface(
+                                                        onClick = {
+                                                            val amt = txAmtInput.toDoubleOrNull() ?: 0.0
+                                                            if (amt <= 0) {
+                                                                Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show()
+                                                            } else {
+                                                                val body = JsonObject().apply {
+                                                                    addProperty("tx_type", txTypeInput)
+                                                                    addProperty("amount", amt)
+                                                                    addProperty("merchant", txMerchInput.trim().ifBlank { txCatInput })
+                                                                    addProperty("category", txCatInput)
+                                                                    addProperty("note", txNoteInput.trim())
+                                                                }
+                                                                postJson("/api/finance/tx", body, "Transaction saved") {
+                                                                    txAmtInput = ""
+                                                                    txMerchInput = ""
+                                                                    txNoteInput = ""
+                                                                    showAddTx = false
+                                                                }
+                                                            }
+                                                        },
+                                                        shape = RoundedCornerShape(50),
+                                                        color = EvaColors.EvaPrimary
+                                                    ) {
+                                                        Text(
+                                                            "Save",
+                                                            color = Color(0xFF0A0F1A),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 13.sp,
+                                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Needs Review Banner
                                 if (data.needsReview.isNotEmpty() && activeTab != "savings") {
                                     item(key = "needs_review_box") {
                                         Surface(
                                             shape = RoundedCornerShape(16.dp),
-                                            color = Color(0xFFF59E0B).copy(alpha = 0.11f),
+                                            color = Color(0xFFF59E0B).copy(alpha = 0.1f),
                                             border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -607,7 +679,6 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                 }
 
                                 if (activeTab == "overview") {
-                                    // Main Summary Card
                                     item(key = "summary_card") {
                                         val s = data.summary
                                         Surface(
@@ -636,22 +707,18 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                         Text(
                                                             fmtInr(s.totalGoalSaved),
                                                             color = EvaColors.EvaPrimary,
-                                                            fontSize = 18.sp,
+                                                            fontSize = 19.sp,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                     }
                                                 }
 
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     StatTile("Income", fmtInr(s.income), EvaColors.Success, Modifier.weight(1f))
                                                     StatTile("Expenses", fmtInr(s.expense), EvaColors.Danger, Modifier.weight(1f))
                                                     StatTile("Saved (Mo)", fmtInr(s.monthSavings), EvaColors.EvaPrimary, Modifier.weight(1f))
                                                 }
 
-                                                // Monthly Budget Bar
                                                 HorizontalDivider(color = EvaColors.BorderSubtle)
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -663,8 +730,10 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                         else "Monthly Budget: Not set",
                                                         color = EvaColors.TextSecondary,
                                                         fontSize = 12.5.sp,
-                                                        fontWeight = FontWeight.Medium
+                                                        fontWeight = FontWeight.Medium,
+                                                        modifier = Modifier.weight(1f)
                                                     )
+                                                    Spacer(Modifier.width(8.dp))
                                                     FinPill(if (showBudgetEdit) "Close" else "Set Budget", false) {
                                                         budgetInput = if (s.monthlyBudget > 0) s.monthlyBudget.toLong().toString() else ""
                                                         showBudgetEdit = !showBudgetEdit
@@ -694,9 +763,7 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                             onClick = {
                                                                 val lim = budgetInput.toDoubleOrNull() ?: 0.0
                                                                 val b = JsonObject().apply { addProperty("monthly_limit", lim) }
-                                                                postJson("/api/finance/budget", b, "Monthly budget updated") {
-                                                                    showBudgetEdit = false
-                                                                }
+                                                                postJson("/api/finance/budget", b, "Monthly budget updated") { showBudgetEdit = false }
                                                             },
                                                             shape = RoundedCornerShape(50),
                                                             color = EvaColors.EvaPrimary
@@ -709,7 +776,6 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                         }
                                     }
 
-                                    // Category Breakdown
                                     item(key = "cat_header") {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -876,7 +942,7 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                     OutlinedTextField(
                                                         value = goalNameInput,
                                                         onValueChange = { goalNameInput = it },
-                                                        label = { Text("Goal Name (e.g. Emergency Fund, Home)", color = EvaColors.TextMuted) },
+                                                        label = { Text("Goal Name (e.g. Emergency Fund)", color = EvaColors.TextMuted, maxLines = 1) },
                                                         singleLine = true,
                                                         colors = tfColors,
                                                         modifier = Modifier.fillMaxWidth()
@@ -885,7 +951,7 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                         OutlinedTextField(
                                                             value = goalTargetInput,
                                                             onValueChange = { goalTargetInput = it },
-                                                            label = { Text("Target (₹)", color = EvaColors.TextMuted) },
+                                                            label = { Text("Target (₹)", color = EvaColors.TextMuted, maxLines = 1) },
                                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                             singleLine = true,
                                                             colors = tfColors,
@@ -894,7 +960,7 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                                         OutlinedTextField(
                                                             value = goalSavedInput,
                                                             onValueChange = { goalSavedInput = it },
-                                                            label = { Text("Saved so far (₹)", color = EvaColors.TextMuted) },
+                                                            label = { Text("Saved (₹)", color = EvaColors.TextMuted, maxLines = 1) },
                                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                             singleLine = true,
                                                             colors = tfColors,
@@ -1029,7 +1095,7 @@ private fun StatTile(label: String, value: String, valueColor: Color, modifier: 
         border = BorderStroke(1.dp, EvaColors.BorderSubtle)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
-            Text(label, color = EvaColors.TextMuted, fontSize = 11.sp)
+            Text(label, color = EvaColors.TextMuted, fontSize = 11.sp, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             Text(value, color = valueColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1068,7 +1134,8 @@ private fun FinPill(label: String, selected: Boolean, onClick: () -> Unit) {
             color = if (selected) EvaColors.EvaPrimary else EvaColors.TextSecondary,
             fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
         )
     }
 }
