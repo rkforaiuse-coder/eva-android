@@ -336,7 +336,7 @@ class ChatDbHelper(context: Context) : SQLiteOpenHelper(context, "eva_chat.db", 
         if (remote.isEmpty()) return 0
         val db = writableDatabase
         val sid = sessionId?.ifBlank { null } ?: defaultSessionId(persona)
-        ensureSession(db, sid, persona, title = if (persona == "guru") "Guru History" else "Eva History", ts = remote.first().timestampMs)
+        ensureSession(db, sid, persona, title = if (persona.toString().equals("guru", ignoreCase = true)) "Guru History" else "Eva History", ts = remote.first().timestampMs)
         var added = 0
         db.beginTransaction()
         try {

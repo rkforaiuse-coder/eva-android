@@ -145,9 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 persona = target,
                 isSending = false,
                 sessionSearch = "",
-                attachment = null,
                 imageGenMode = false,
-                toastMessage = "Switched to ${target.displayName}"
+                attachment = null,
+                statusToast = "Switched to ${target.displayName}"
             )
         }
         loadInitialSession(target)
