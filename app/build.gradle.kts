@@ -12,24 +12,10 @@ android {
         applicationId = "com.rushikesh.eva"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "3.10.0"
-    }
-
-    flavorDimensions += "persona"
-    productFlavors {
-        create("eva") {
-            dimension = "persona"
-            applicationId = "com.rushikesh.eva"
-            manifestPlaceholders["appName"] = "Eva"
-            buildConfigField("boolean", "IS_GURU", "false")
-        }
-        create("guru") {
-            dimension = "persona"
-            applicationId = "com.rushikesh.guru"
-            manifestPlaceholders["appName"] = "Guru"
-            buildConfigField("boolean", "IS_GURU", "true")
-        }
+        versionCode = 19
+        versionName = "4.0.0"
+        manifestPlaceholders["appName"] = "E.G."
+        buildConfigField("boolean", "IS_GURU", "false")
     }
 
     buildTypes {

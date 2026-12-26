@@ -143,7 +143,7 @@ class PhoneRelayService : Service() {
             .setContentText(subtitle)
             .setOngoing(true)
             .setContentIntent(openPi)
-            .addAction(android.R.drawable.ic_media_pause, if (com.rushikesh.eva.BuildConfig.IS_GURU) "STOP GURU" else "STOP EVA", stopTaskPi)
+            .addAction(android.R.drawable.ic_media_pause, "STOP E.G.", stopTaskPi)
             .build()
     }
 
@@ -176,7 +176,7 @@ class PhoneRelayService : Service() {
         val settingsStore = SettingsStore(applicationContext)
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val persona = if (com.rushikesh.eva.BuildConfig.IS_GURU) "guru" else "eva"
+        val persona = "all"
         val keyLast = "last_task_update_id_$persona"
         val keyDaily = "last_daily_alert_id_$persona"
         var lastGeoSentMs = 0L
@@ -199,7 +199,7 @@ class PhoneRelayService : Service() {
                         lastGeoSentMs = nowMs
                     }
                 }
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=3.10.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.0.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -224,12 +224,14 @@ class PhoneRelayService : Service() {
                                     val uid = obj.get("id")?.asInt ?: continue
                                     val tid = obj.get("task_id")?.asString.orEmpty()
                                     val title = obj.get("title")?.asString.orEmpty().ifBlank { "Task" }
+                                    val updPersona = obj.get("persona")?.takeIf { !it.isJsonNull }?.asString?.ifBlank { "eva" } ?: "eva"
                                     val summary = obj.get("summary")?.asString.orEmpty()
                                     val kind = obj.get("kind")?.asString.orEmpty().ifBlank { "progress" }
                                     if (uid > maxSeen) maxSeen = uid
                                     if (summary.isNotBlank()) {
-                                        showTaskUpdateNotification(uid, tid, title, summary, kind)
-                                        saveTaskUpdateToChatDb(persona, title, summary, kind)
+                                        val tag = if (updPersona == "guru") "Guru" else "Eva"
+                                        showTaskUpdateNotification(uid, tid, "$tag: $title", summary, kind)
+                                        saveTaskUpdateToChatDb(updPersona, title, summary, kind)
                                     }
                                 }
                             }
@@ -257,7 +259,7 @@ class PhoneRelayService : Service() {
                                     if (body.isNotBlank()) {
                                         showDailyAlertNotification(aid, kind, title, body)
                                         if (kind.startsWith("briefing_")) {
-                                            saveDailyBriefingToChatDb(persona, title, body)
+                                            saveDailyBriefingToChatDb(com.rushikesh.eva.config.DefaultPersona.id, title, body)
                                         }
                                     }
                                 }

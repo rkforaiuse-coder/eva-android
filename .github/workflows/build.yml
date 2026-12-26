@@ -1,4 +1,4 @@
-name: Build Eva & Guru APKs
+name: Build E.G. Unified APK
 
 on:
   push:
@@ -22,17 +22,11 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Guru & Eva Debug APKs
-        run: gradle assembleGuruDebug assembleEvaDebug --no-daemon --stacktrace
+      - name: Build E.G. Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload Guru Debug APK
+      - name: Upload E.G. Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Guru-debug-apk
-          path: app/build/outputs/apk/guru/debug/*.apk
-
-      - name: Upload Eva Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Eva-debug-apk
-          path: app/build/outputs/apk/eva/debug/*.apk
+          name: EG-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

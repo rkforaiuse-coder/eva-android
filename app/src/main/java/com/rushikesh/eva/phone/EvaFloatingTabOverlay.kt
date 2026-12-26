@@ -105,7 +105,7 @@ object EvaFloatingTabOverlay {
             statusDot = dot
 
             val labelTv = TextView(appCtx).apply {
-                text = if (BuildConfig.IS_GURU) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
+                text = if (com.rushikesh.eva.config.IsGuruActive) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -200,7 +200,7 @@ object EvaFloatingTabOverlay {
             headerRow.addView(endBtn)
 
             val sub = TextView(appCtx).apply {
-                text = "${com.rushikesh.eva.config.AppBrandName} tuza screen live pahat aahe. Bol kinva khali type kar..."
+                text = "${com.rushikesh.eva.config.AppBrandName} is watching your screen live. Speak or type below..."
                 setTextColor(Color.parseColor("#E3E3E8"))
                 textSize = 12.5f
                 maxLines = 4
@@ -407,10 +407,10 @@ object EvaFloatingTabOverlay {
         val muted = callSt.isMuted
 
         pillLabelTv?.text = actionOverride ?: when {
-            sharing && connected -> if (BuildConfig.IS_GURU) "Guru Screen" else "Eva Screen"
-            connected -> if (BuildConfig.IS_GURU) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
+            sharing && connected -> if (com.rushikesh.eva.config.IsGuruActive) "Guru Screen" else "Eva Screen"
+            connected -> if (com.rushikesh.eva.config.IsGuruActive) "Guru Live" else "${com.rushikesh.eva.config.AppBrandName} Live"
             sharing -> "Screen ON"
-            else -> if (BuildConfig.IS_GURU) "Guru Active" else "Eva Active"
+            else -> if (com.rushikesh.eva.config.IsGuruActive) "Guru Active" else "Eva Active"
         }
 
         val dotBg = statusDot?.background as? GradientDrawable

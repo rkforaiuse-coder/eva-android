@@ -1,10 +1,47 @@
 package com.rushikesh.eva.config
 
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+
+object PersonaManager {
+    private const val PREFS = "eg_persona_prefs"
+    private const val KEY_ACTIVE = "active_persona"
+
+    @Volatile
+    private var initialized = false
+    private val _active = mutableStateOf(Persona.GURU)
+
+    val active: Persona
+        get() = _active.value
+
+    fun init(context: Context) {
+        if (initialized) return
+        initialized = true
+        val saved = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE, Persona.GURU.id)
+        _active.value = Persona.fromId(saved)
+    }
+
+    fun set(context: Context, persona: Persona) {
+        initialized = true
+        _active.value = persona
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACTIVE, persona.id)
+            .apply()
+    }
+}
+
 val AppBrandName: String
-    get() = if (com.rushikesh.eva.BuildConfig.IS_GURU) "Guru" else "Eva"
+    get() = PersonaManager.active.displayName
 
 val DefaultPersona: Persona
-    get() = if (com.rushikesh.eva.BuildConfig.IS_GURU) Persona.GURU else Persona.EVA
+    get() = PersonaManager.active
+
+val IsGuruActive: Boolean
+    get() = PersonaManager.active == Persona.GURU
 
 enum class Persona(
     val id: String,

@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import android.Manifest
+import com.rushikesh.eva.config.PersonaManager
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PersonaManager.init(this)
         val oledBg = AndroidColor.parseColor("#131314")
         window.statusBarColor = oledBg
         window.navigationBarColor = oledBg
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            EvaTheme(persona = DefaultPersona) {
+            EvaTheme(persona = uiState.persona) {
                 when {
                     showCallScreen && callState.status != CallStatus.IDLE -> VoiceCallScreen(
                         callState = callState,
@@ -82,7 +84,7 @@ class MainActivity : ComponentActivity() {
                             LiveKitVoiceManager.endCall(this@MainActivity)
                             showCallScreen = false
                         },
-                        onRetryCall = { vm.startVoiceCall(DefaultPersona) },
+                        onRetryCall = { vm.startVoiceCall(uiState.persona) },
                         pendingApprovals = uiState.pendingApprovals,
                         decidingApprovalId = uiState.decidingApprovalId,
                         onApproveAction = { vm.decideApproval(it, "approve") },
@@ -124,7 +126,7 @@ class MainActivity : ComponentActivity() {
                         onRefreshMemory = { vm.refreshMemory() },
                         onCheckHealth = { vm.checkServerHealth() },
                         onStartVoiceCall = {
-                            vm.startVoiceCall(DefaultPersona)
+                            vm.startVoiceCall(uiState.persona)
                             showCallScreen = true
                         },
                         onOpenCallScreen = { showCallScreen = true },
@@ -141,7 +143,8 @@ class MainActivity : ComponentActivity() {
                         onDeleteMcp = { vm.deleteMcpServer(it) },
                         onApproveAction = { vm.decideApproval(it, "approve") },
                         onRejectAction = { vm.decideApproval(it, "reject") },
-                        onRefreshActionLogs = { vm.refreshActionLogs() }
+                        onRefreshActionLogs = { vm.refreshActionLogs() },
+                        onSwitchPersona = { vm.switchPersona(it) }
                     )
                 }
             }
@@ -203,7 +206,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("start_call", false)) {
             intent.removeExtra("start_call")
             val visionB64 = PendingScreenContext.consumeVisionImage()
-            vm.startVoiceCall(DefaultPersona, pendingVisionB64 = visionB64)
+            vm.startVoiceCall(PersonaManager.active, pendingVisionB64 = visionB64)
             showCallScreen = true
         }
     }

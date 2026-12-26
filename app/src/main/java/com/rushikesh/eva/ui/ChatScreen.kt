@@ -1,6 +1,10 @@
 package com.rushikesh.eva.ui
 
 import android.app.Activity
+import com.rushikesh.eva.config.Persona
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import android.content.Context
 import android.content.Intent
@@ -128,7 +132,7 @@ private fun shareText(context: Context, text: String) {
     runCatching { context.startActivity(Intent.createChooser(intent, "Share via")) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     uiState: MainUiState,
@@ -167,7 +171,8 @@ fun ChatScreen(
     onDeleteMcp: (String) -> Unit,
     onApproveAction: (String) -> Unit,
     onRejectAction: (String) -> Unit,
-    onRefreshActionLogs: () -> Unit
+    onRefreshActionLogs: () -> Unit,
+    onSwitchPersona: (Persona) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -186,6 +191,8 @@ fun ChatScreen(
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
     var showDailyOs by remember { mutableStateOf(false) }
+    var showPersonaMenu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     var renameTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
@@ -314,29 +321,81 @@ fun ChatScreen(
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Rounded.Menu, "Chats", tint = EvaColors.TextPrimary)
                             }
-                            Box(
-                                modifier = Modifier.size(28.dp).clip(CircleShape).background(EvaColors.GeminiBrush),
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
-                                    val dotColor = when (uiState.serverOnline) {
-                                        true -> EvaColors.Success
-                                        false -> EvaColors.Danger
-                                        null -> EvaColors.TextMuted
+                            Box(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .combinedClickable(
+                                            onClick = {},
+                                            onLongClick = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                showPersonaMenu = true
+                                            }
+                                        )
+                                        .padding(horizontal = 4.dp, vertical = 3.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(28.dp).clip(CircleShape).background(EvaColors.GeminiBrush),
+                                        contentAlignment = Alignment.Center
+                                    ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(uiState.persona.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = EvaColors.TextPrimary)
+                                            val dotColor = when (uiState.serverOnline) {
+                                                true -> EvaColors.Success
+                                                false -> EvaColors.Danger
+                                                null -> EvaColors.TextMuted
+                                            }
+                                            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                                        }
+                                        if (uiState.messages.isNotEmpty()) {
+                                            Text(
+                                                text = uiState.activeSessionTitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = EvaColors.TextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                    Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
                                 }
-                                if (uiState.messages.isNotEmpty()) {
-                                    Text(
-                                        text = uiState.activeSessionTitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EvaColors.TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+
+                                DropdownMenu(
+                                    expanded = showPersonaMenu,
+                                    onDismissRequest = { showPersonaMenu = false },
+                                    containerColor = EvaColors.EvaCard
+                                ) {
+                                    listOf(Persona.GURU, Persona.EVA).forEach { p ->
+                                        val isCurrent = uiState.persona == p
+                                        val accent = if (p == Persona.GURU) Color(0xFF22D3EE) else Color(0xFF8AB4F8)
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+                                            },
+                                            text = {
+                                                Column {
+                                                    Text(
+                                                        p.displayName,
+                                                        color = if (isCurrent) accent else EvaColors.TextPrimary,
+                                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                                        fontSize = 14.5.sp
+                                                    )
+                                                    Text(p.subtitle, color = EvaColors.TextMuted, fontSize = 11.5.sp)
+                                                }
+                                            },
+                                            trailingIcon = {
+                                                if (isCurrent) {
+                                                    Icon(Icons.Rounded.Check, "Active", tint = accent, modifier = Modifier.size(18.dp))
+                                                }
+                                            },
+                                            onClick = {
+                                                showPersonaMenu = false
+                                                onSwitchPersona(p)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -401,7 +460,7 @@ fun ChatScreen(
                                     Icon(Icons.Rounded.GraphicEq, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timer • Tap to return" else "Eva Live connecting...",
+                                        text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timer • Tap to return" else "${com.rushikesh.eva.config.AppBrandName} Live connecting...",
                                         color = EvaColors.EvaPrimary,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
@@ -516,7 +575,7 @@ fun ChatScreen(
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 if (input.isEmpty()) {
-                                    Text(if (uiState.imageGenMode) "Image describe kar..." else "Ask ${com.rushikesh.eva.config.AppBrandName}", color = EvaColors.TextMuted, fontSize = 15.5.sp)
+                                    Text(if (uiState.imageGenMode) "Describe the image..." else "Ask ${com.rushikesh.eva.config.AppBrandName}", color = EvaColors.TextMuted, fontSize = 15.5.sp)
                                 }
                                 BasicTextField(
                                     value = input,

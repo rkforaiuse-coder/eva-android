@@ -112,7 +112,7 @@ class ChatDbHelper(context: Context) : SQLiteOpenHelper(context, "eva_chat.db", 
                 while (c.moveToNext()) {
                     val p = c.getString(0) ?: "eva"
                     val sid = if (p == "guru") "legacy_guru" else "legacy_eva"
-                    val title = if (p == "guru") "Guru History" else "${com.rushikesh.eva.config.AppBrandName} History"
+                    val title = if (p == "guru") "Guru History" else "Eva History"
                     val cv = ContentValues().apply {
                         put("id", sid)
                         put("persona", p)
@@ -336,7 +336,7 @@ class ChatDbHelper(context: Context) : SQLiteOpenHelper(context, "eva_chat.db", 
         if (remote.isEmpty()) return 0
         val db = writableDatabase
         val sid = sessionId?.ifBlank { null } ?: defaultSessionId(persona)
-        ensureSession(db, sid, persona, title = "${com.rushikesh.eva.config.AppBrandName} History", ts = remote.first().timestampMs)
+        ensureSession(db, sid, persona, title = if (persona == "guru") "Guru History" else "Eva History", ts = remote.first().timestampMs)
         var added = 0
         db.beginTransaction()
         try {

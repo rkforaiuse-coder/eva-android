@@ -130,7 +130,7 @@ private fun formatEpochSec(sec: Double): String {
 fun BackgroundTasksDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val persona = if (BuildConfig.IS_GURU) "guru" else "eva"
+    val persona = com.rushikesh.eva.config.DefaultPersona.id
 
     var tasks by remember { mutableStateOf<List<BgTaskItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -304,7 +304,7 @@ fun BackgroundTasksDialog(onDismiss: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { fetchTasks() }
+    LaunchedEffect(persona) { fetchTasks() }
 
     Dialog(
         onDismissRequest = onDismiss,

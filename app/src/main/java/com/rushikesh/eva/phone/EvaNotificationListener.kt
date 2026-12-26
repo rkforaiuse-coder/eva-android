@@ -121,7 +121,8 @@ class EvaNotificationListener : NotificationListenerService() {
                     addProperty("title", title.take(140))
                     addProperty("body", body.take(420))
                     addProperty("ts_ms", postTime)
-                    addProperty("persona", if (BuildConfig.IS_GURU) "guru" else "eva")
+                    com.rushikesh.eva.config.PersonaManager.init(applicationContext)
+                    addProperty("persona", com.rushikesh.eva.config.DefaultPersona.id)
                 }
                 val req = Request.Builder()
                     .url("$base/api/finance/ingest")

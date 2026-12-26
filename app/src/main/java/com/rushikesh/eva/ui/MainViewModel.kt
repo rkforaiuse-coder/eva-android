@@ -1,6 +1,9 @@
 package com.rushikesh.eva.ui
 
 import android.app.Application
+import com.rushikesh.eva.voice.ScreenShareService
+import com.rushikesh.eva.voice.CallStatus
+import com.rushikesh.eva.config.PersonaManager
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -85,11 +88,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val playingTtsId = TtsAudioPlayer.playingId
 
     init {
+        PersonaManager.init(appCtx)
+        _uiState.update { it.copy(persona = PersonaManager.active) }
         LiveKitVoiceManager.setTranscriptListener { sid, role, text, imageUrl ->
             val targetSid = sid.ifBlank { _uiState.value.activeSessionId }
             if (targetSid.isNotBlank() && (role == "user" || role == "assistant")) {
                 val msg = ChatMessage(
-                    persona = DefaultPersona.id,
+                    persona = LiveKitVoiceManager.state.value.persona.id,
                     role = role,
                     text = text,
                     imageUrl = imageUrl,
@@ -112,7 +117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(settings = s) }
             }
         }
-        loadInitialSession(DefaultPersona)
+        loadInitialSession(PersonaManager.active)
         checkServerHealth()
         LiveKitVoiceManager.setApprovalListener { refreshApprovals() }
         refreshMcpServers(false)
@@ -123,6 +128,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiveKitVoiceManager.setTranscriptListener(null)
         LiveKitVoiceManager.setApprovalListener(null)
         super.onCleared()
+    }
+
+    fun switchPersona(target: Persona) {
+        if (target == _uiState.value.persona) return
+        sendJob?.cancel()
+        sendJob = null
+        TtsAudioPlayer.stop()
+        if (LiveKitVoiceManager.state.value.status != CallStatus.IDLE) {
+            ScreenShareService.stop(appCtx)
+            LiveKitVoiceManager.endCall(appCtx)
+        }
+        PersonaManager.set(appCtx, target)
+        _uiState.update {
+            it.copy(
+                persona = target,
+                isSending = false,
+                sessionSearch = "",
+                attachment = null,
+                imageGenMode = false,
+                toastMessage = "Switched to ${target.displayName}"
+            )
+        }
+        loadInitialSession(target)
     }
 
     private fun loadInitialSession(persona: Persona) {
