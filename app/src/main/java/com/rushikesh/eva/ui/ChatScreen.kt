@@ -184,6 +184,7 @@ fun ChatScreen(
     var showActionLogs by remember { mutableStateOf(false) }
     var showPhoneControl by remember { mutableStateOf(false) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
+    var showFinance by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
@@ -281,6 +282,10 @@ fun ChatScreen(
                 onOpenPhoneControl = {
                     scope.launch { drawerState.close() }
                     showPhoneControl = true
+                },
+                onOpenFinance = {
+                    scope.launch { drawerState.close() }
+                    showFinance = true
                 },
                 onOpenTasks = {
                     scope.launch { drawerState.close() }
@@ -661,6 +666,7 @@ fun ChatScreen(
             onDismiss = { showConnectors = false }
         )
     }
+    if (showFinance) { FinanceDialog(onDismiss = { showFinance = false }) }
     if (showBackgroundTasks) { BackgroundTasksDialog(onDismiss = { showBackgroundTasks = false }) }
     if (showPhoneControl) {
         PhoneControlDialog(onDismiss = { showPhoneControl = false })

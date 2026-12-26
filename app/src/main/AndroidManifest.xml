@@ -110,5 +110,9 @@
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".phone.FinanceReplyReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

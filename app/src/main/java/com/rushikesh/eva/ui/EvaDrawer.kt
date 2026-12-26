@@ -1,6 +1,7 @@
 package com.rushikesh.eva.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,6 +120,7 @@ fun EvaDrawerContent(
     onOpenConnectors: () -> Unit = {},
     onOpenActionLogs: () -> Unit = {},
     onOpenPhoneControl: () -> Unit = {},
+    onOpenFinance: () -> Unit = {},
     onOpenTasks: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
@@ -148,7 +150,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v3.8.0 • Tasks UI + Polish", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v3.9.0 • Finance OS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -256,6 +258,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
             DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
+            DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Savings", onOpenFinance)
             DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
             DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)
