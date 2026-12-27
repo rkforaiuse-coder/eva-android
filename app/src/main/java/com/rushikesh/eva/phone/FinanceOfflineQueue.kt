@@ -24,7 +24,7 @@ object FinanceOfflineQueue {
     private val flushing = AtomicBoolean(false)
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
-    private val client = OkHttpClient.Builder()
+    private val client = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)

@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.rushikesh.eva.network.EgAuth.initCoil(applicationContext)
         PersonaManager.init(this)
         val oledBg = AndroidColor.parseColor("#131314")
         window.statusBarColor = oledBg

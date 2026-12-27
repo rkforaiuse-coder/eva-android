@@ -85,7 +85,8 @@ data class AppSettings(
     val liveKitFallbackUrl: String = ServerConfig.DEFAULT_LIVEKIT_URL,
     val evaVoice: String = Persona.EVA.defaultVoice,
     val guruVoice: String = Persona.GURU.defaultVoice,
-    val autoSpeakOverlay: Boolean = false
+    val autoSpeakOverlay: Boolean = false,
+    val apiToken: String = ""
 ) {
     fun voiceFor(persona: Persona): String =
         if (persona == Persona.GURU) guruVoice.ifBlank { Persona.GURU.defaultVoice }
@@ -99,5 +100,8 @@ object ServerConfig {
     const val DEFAULT_WORKER_URL = "https://instance-20261202-0924.tailcfbd27.ts.net:10000"
     const val DEFAULT_HONCHO_URL = "http://100.83.44.85:8000"
     const val DEFAULT_LIVEKIT_URL = "wss://instance-20261202-0924.tailcfbd27.ts.net:8443"
+    const val PUBLIC_WORKER_URL = "https://eg-rushi.duckdns.org"
+    const val PUBLIC_HONCHO_URL = "https://eg-rushi.duckdns.org/honcho"
+    const val PUBLIC_LIVEKIT_URL = "wss://eg-rushi.duckdns.org"
     const val HONCHO_WORKSPACE = "hermes"
 }

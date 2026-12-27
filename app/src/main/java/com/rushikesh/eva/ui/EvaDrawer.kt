@@ -152,7 +152,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v4.1.0 • E.G. Finance Pro", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v4.2.0 • E.G. Direct HTTPS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 

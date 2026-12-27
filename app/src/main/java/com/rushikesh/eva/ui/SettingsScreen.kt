@@ -43,6 +43,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rushikesh.eva.config.AppSettings
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material3.TextButton
 import com.rushikesh.eva.config.ServerConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,6 +63,8 @@ fun SettingsScreen(
     var liveKitUrl by remember(uiState.settings) { mutableStateOf(uiState.settings.liveKitFallbackUrl) }
     var evaVoice by remember(uiState.settings) { mutableStateOf(uiState.settings.evaVoice) }
     var autoSpeak by remember(uiState.settings) { mutableStateOf(uiState.settings.autoSpeakOverlay) }
+    var apiToken by remember(uiState.settings) { mutableStateOf(uiState.settings.apiToken) }
+    var showToken by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = EvaColors.EvaBg,
@@ -70,7 +75,7 @@ fun SettingsScreen(
                     titleContentColor = EvaColors.TextPrimary,
                     navigationIconContentColor = EvaColors.TextPrimary
                 ),
-                title = { Text("Eva Settings", fontWeight = FontWeight.SemiBold) },
+                title = { Text("E.G. Settings", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
@@ -142,6 +147,57 @@ fun SettingsScreen(
 
             HorizontalDivider(color = EvaColors.BorderSubtle)
 
+            Text(
+                text = "Connection Mode (1-Tap Fill)",
+                style = MaterialTheme.typography.labelLarge,
+                color = EvaColors.TextSecondary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        workerUrl = ServerConfig.PUBLIC_WORKER_URL
+                        honchoUrl = ServerConfig.PUBLIC_HONCHO_URL
+                        liveKitUrl = ServerConfig.PUBLIC_LIVEKIT_URL
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EvaColors.EvaPrimary),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Public HTTPS (No VPN)", color = Color.Black, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        workerUrl = ServerConfig.DEFAULT_WORKER_URL
+                        honchoUrl = ServerConfig.DEFAULT_HONCHO_URL
+                        liveKitUrl = ServerConfig.DEFAULT_LIVEKIT_URL
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(0.85f)
+                ) {
+                    Text("Tailscale VPN", maxLines = 1)
+                }
+            }
+
+            OutlinedTextField(
+                value = apiToken,
+                onValueChange = { apiToken = it },
+                label = { Text("API Security Token (X-EG-Token)") },
+                placeholder = { Text("Paste EG_API_TOKEN from VPS") },
+                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    TextButton(onClick = { showToken = !showToken }) {
+                        Text(if (showToken) "Hide" else "Show")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
+            )
+
             OutlinedTextField(
                 value = workerUrl,
                 onValueChange = { workerUrl = it },
@@ -207,7 +263,8 @@ fun SettingsScreen(
                                 liveKitFallbackUrl = liveKitUrl,
                                 evaVoice = evaVoice,
                                 guruVoice = uiState.settings.guruVoice,
-                                autoSpeakOverlay = autoSpeak
+                                autoSpeakOverlay = autoSpeak,
+                                apiToken = apiToken.trim()
                             )
                         )
                     },
@@ -226,7 +283,8 @@ fun SettingsScreen(
                                 liveKitFallbackUrl = liveKitUrl,
                                 evaVoice = evaVoice,
                                 guruVoice = uiState.settings.guruVoice,
-                                autoSpeakOverlay = autoSpeak
+                                autoSpeakOverlay = autoSpeak,
+                                apiToken = apiToken.trim()
                             )
                         )
                     },

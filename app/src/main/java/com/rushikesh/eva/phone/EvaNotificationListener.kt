@@ -41,7 +41,7 @@ data class SafeNotifItem(
 
 class EvaNotificationListener : NotificationListenerService() {
     private val finScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val finClient = OkHttpClient.Builder()
+    private val finClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

@@ -33,13 +33,13 @@ object EvaApiClient {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val gson = Gson()
 
-    val httpClient: OkHttpClient = OkHttpClient.Builder()
+    val httpClient: OkHttpClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private val fastClient: OkHttpClient = OkHttpClient.Builder()
+    private val fastClient: OkHttpClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()

@@ -160,7 +160,7 @@ private data class FinDashboardData(
 )
 
 private val finHttp by lazy {
-    OkHttpClient.Builder()
+    com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)

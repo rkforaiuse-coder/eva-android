@@ -82,7 +82,7 @@ private data class DailyPlaceItem(val id: String, val name: String, val lat: Dou
 private data class DailyGeoRemItem(val id: String, val placeName: String, val triggerType: String, val message: String, val recurring: Boolean, val active: Boolean)
 
 private val dailyHttp by lazy {
-    OkHttpClient.Builder()
+    com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)

@@ -52,7 +52,7 @@ class PhoneRelayService : Service() {
     private var pollJob: Job? = null
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
-    private val pollClient = OkHttpClient.Builder()
+    private val pollClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
@@ -199,7 +199,7 @@ class PhoneRelayService : Service() {
                         lastGeoSentMs = nowMs
                     }
                 }
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.1.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.2.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {

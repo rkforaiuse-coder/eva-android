@@ -34,7 +34,7 @@ class FinanceReplyReceiver : BroadcastReceiver() {
                 val base = runBlocking {
                     SettingsStore(context.applicationContext).settingsFlow.first().cleanWorkerUrl().trimEnd('/')
                 }
-                val client = OkHttpClient.Builder()
+                val client = com.rushikesh.eva.network.EgAuth.newClientBuilder()
                     .connectTimeout(10, TimeUnit.SECONDS)
                     .readTimeout(15, TimeUnit.SECONDS)
                     .build()
