@@ -152,7 +152,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v4.0.0 • E.G. Unified OS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v4.1.0 • E.G. Finance Pro", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -261,7 +261,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
             DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
-            DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Savings", onOpenFinance)
+            DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Accounts", onOpenFinance)
             DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
             DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)

@@ -199,7 +199,7 @@ class PhoneRelayService : Service() {
                         lastGeoSentMs = nowMs
                     }
                 }
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.0.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.1.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -208,6 +208,9 @@ class PhoneRelayService : Service() {
                         return@use
                     }
                     _state.update { it.copy(connected = true) }
+                    if (FinanceOfflineQueue.pendingCount(applicationContext) > 0) {
+                        scope.launch { FinanceOfflineQueue.flushNow(applicationContext) }
+                    }
                     val raw = resp.body?.string().orEmpty()
                     val root = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
                     val tuObj = root?.get("task_updates")?.takeIf { it.isJsonObject }?.asJsonObject
