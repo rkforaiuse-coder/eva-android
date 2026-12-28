@@ -55,7 +55,9 @@ class FinanceReplyReceiver : BroadcastReceiver() {
                     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     if (resp.isSuccessful && notifId != 0) {
                         val done = NotificationCompat.Builder(context, EvaNotificationListener.FIN_LOG_CHANNEL)
-                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(context))
                             .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Finance • Saved")
                             .setContentText("₹${amt.toLong()} categorized under $cat")
                             .setAutoCancel(true)

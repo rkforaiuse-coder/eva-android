@@ -138,7 +138,9 @@ class PhoneRelayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(applicationContext))
             .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Phone Control")
             .setContentText(subtitle)
             .setOngoing(true)
@@ -199,7 +201,7 @@ class PhoneRelayService : Service() {
                         lastGeoSentMs = nowMs
                     }
                 }
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.2.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.3.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -348,7 +350,9 @@ class PhoneRelayService : Service() {
         )
         val prefix = if (kind == "completed") "$brand Done:" else "$brand Update:"
         val builder = NotificationCompat.Builder(this, TASK_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(applicationContext))
             .setContentTitle("$prefix $title")
             .setContentText(summary.take(120))
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
@@ -428,10 +432,12 @@ class PhoneRelayService : Service() {
         )
         val icon = if (kind == "geo_reminder") android.R.drawable.ic_dialog_map else android.R.drawable.ic_dialog_info
         val notif = NotificationCompat.Builder(this, TASK_CHANNEL_ID)
-            .setSmallIcon(icon)
+            .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(applicationContext))
             .setContentTitle("${com.rushikesh.eva.config.AppBrandName} • $title")
             .setContentText(body.take(120))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(com.rushikesh.eva.phone.NotificationBranding.cleanText(body)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openPi)

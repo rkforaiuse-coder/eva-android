@@ -95,7 +95,9 @@ class VoiceCallForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(applicationContext))
             .setContentTitle("${persona.displayName} Voice Call Active")
             .setContentText("Tap to return to call • Screen-off voice enabled")
             .setOngoing(true)

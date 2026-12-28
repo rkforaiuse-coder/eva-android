@@ -190,6 +190,7 @@ fun ChatScreen(
     var showPhoneControl by remember { mutableStateOf(false) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
+    var showVault by remember { mutableStateOf(false) }
     var showDailyOs by remember { mutableStateOf(false) }
     var showPersonaMenu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -298,6 +299,10 @@ fun ChatScreen(
                 onOpenFinance = {
                     scope.launch { drawerState.close() }
                     showFinance = true
+                },
+                onOpenVault = {
+                    scope.launch { drawerState.close() }
+                    authenticatePersonalVault(context) { showVault = true }
                 },
                 onOpenTasks = {
                     scope.launch { drawerState.close() }
@@ -429,7 +434,7 @@ fun ChatScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Rounded.WifiOff, null, tint = EvaColors.Danger, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Offline — Tailscale VPN ON kar", color = Color(0xFFFFB4AB), fontSize = 12.5.sp)
+                                    Text("Server Offline — Retrying...", color = Color(0xFFFFB4AB), fontSize = 12.5.sp)
                                 }
                                 Text(
                                     text = "Retry",
@@ -732,6 +737,7 @@ fun ChatScreen(
     }
     if (showDailyOs) { DailyOsDialog(onDismiss = { showDailyOs = false }) }
     if (showFinance) { FinanceDialog(onDismiss = { showFinance = false }) }
+    if (showVault) { VaultDialog(onDismiss = { showVault = false }) }
     if (showBackgroundTasks) { BackgroundTasksDialog(onDismiss = { showBackgroundTasks = false }) }
     if (showPhoneControl) {
         PhoneControlDialog(onDismiss = { showPhoneControl = false })

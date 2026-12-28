@@ -7,7 +7,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -25,7 +25,7 @@ import com.rushikesh.eva.phone.PhoneRelayService
 import com.rushikesh.eva.phone.EvaFloatingTabOverlay
 import com.rushikesh.eva.voice.ScreenShareService
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
     private var showSettings by mutableStateOf(false)
     private var showCallScreen by mutableStateOf(false)

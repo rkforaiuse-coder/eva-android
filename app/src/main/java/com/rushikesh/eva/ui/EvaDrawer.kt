@@ -3,6 +3,7 @@ package com.rushikesh.eva.ui
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,7 +153,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v4.2.0 • E.G. Direct HTTPS", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v4.3.0 • E.G. Encrypted Vault", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 
@@ -262,6 +263,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
             DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
             DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Accounts", onOpenFinance)
+            DrawerFooterItem(Icons.Rounded.Lock, "Personal Vault", onOpenVault)
             DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
             DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)

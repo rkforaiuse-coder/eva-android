@@ -244,7 +244,9 @@ class EvaNotificationListener : NotificationListenerService() {
             ).addRemoteInput(remoteInput).build()
 
             val notif = NotificationCompat.Builder(context, FIN_REVIEW_CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(context))
                 .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Finance • ₹${amount.toLong()} Unclear")
                 .setContentText(question)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(question))
@@ -271,7 +273,9 @@ class EvaNotificationListener : NotificationListenerService() {
                 else -> "Expense"
             }
             val notif = NotificationCompat.Builder(context, FIN_LOG_CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                .setColor(0xFF38BDF8.toInt())
+                .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(context))
                 .setContentTitle("${com.rushikesh.eva.config.AppBrandName} • $label ₹${amount.toLong()} logged")
                 .setContentText("$merchant • $category")
                 .setAutoCancel(true)
