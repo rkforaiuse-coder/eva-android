@@ -255,11 +255,12 @@ fun SettingsScreen(
             }
 
             // Offline Wake Word ("Hey Guru" / "Hey Eva") Card
+            val wakeCtx = LocalContext.current
             val wakeState by com.rushikesh.eva.voice.WakeWordService.state.collectAsState()
             val wakeDl by com.rushikesh.eva.voice.WakeWordModelManager.downloadState.collectAsState()
-            var wakeEnabled by remember { mutableStateOf(com.rushikesh.eva.voice.WakeWordService.isEnabled(ctx)) }
+            var wakeEnabled by remember { mutableStateOf(com.rushikesh.eva.voice.WakeWordService.isEnabled(wakeCtx)) }
             LaunchedEffect(Unit) {
-                com.rushikesh.eva.voice.WakeWordModelManager.refreshState(ctx)
+                com.rushikesh.eva.voice.WakeWordModelManager.refreshState(wakeCtx)
             }
             Surface(
                 color = EvaColors.EvaCard,
@@ -294,27 +295,25 @@ fun SettingsScreen(
                             onCheckedChange = { on ->
                                 if (on) {
                                     val hasMic = ContextCompat.checkSelfPermission(
-                                        ctx, Manifest.permission.RECORD_AUDIO
+                                        wakeCtx, Manifest.permission.RECORD_AUDIO
                                     ) == PackageManager.PERMISSION_GRANTED
                                     if (!hasMic) {
-                                        Toast.makeText(ctx, "Microphone permission allow kar aadhi.", Toast.LENGTH_SHORT).show()
-                                        return@Switch
-                                    }
-                                    if (!com.rushikesh.eva.voice.WakeWordModelManager.isModelReady(ctx)) {
-                                        Toast.makeText(ctx, "Downloading offline model (~36 MB)...", Toast.LENGTH_SHORT).show()
-                                        com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(ctx) { ok ->
+                                        Toast.makeText(wakeCtx, "Microphone permission allow kar aadhi.", Toast.LENGTH_SHORT).show()
+                                    } else if (!com.rushikesh.eva.voice.WakeWordModelManager.isModelReady(wakeCtx)) {
+                                        Toast.makeText(wakeCtx, "Downloading offline model (~36 MB)...", Toast.LENGTH_SHORT).show()
+                                        com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(wakeCtx) { ok ->
                                             if (ok) {
-                                                com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, true)
+                                                com.rushikesh.eva.voice.WakeWordService.setEnabled(wakeCtx, true)
                                             }
                                         }
                                         wakeEnabled = true
                                     } else {
                                         wakeEnabled = true
-                                        com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, true)
+                                        com.rushikesh.eva.voice.WakeWordService.setEnabled(wakeCtx, true)
                                     }
                                 } else {
                                     wakeEnabled = false
-                                    com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, false)
+                                    com.rushikesh.eva.voice.WakeWordService.setEnabled(wakeCtx, false)
                                 }
                             }
                         )
@@ -339,7 +338,7 @@ fun SettingsScreen(
                         )
                     } else if (!wakeDl.isReady) {
                         OutlinedButton(
-                            onClick = { com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(ctx) },
+                            onClick = { com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(wakeCtx) },
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.fillMaxWidth()
                         ) {
