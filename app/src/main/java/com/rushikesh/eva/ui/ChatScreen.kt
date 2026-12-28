@@ -686,7 +686,20 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        if (uiState.isSending) item(key = "thinking") { EvaThinkingRow() }
+                        if (uiState.isSending) item(key = "thinking") {
+                            Column {
+                                EvaThinkingRow()
+                                val prog = uiState.activeJobProgress
+                                if (!prog.isNullOrBlank()) {
+                                    Text(
+                                        text = prog,
+                                        color = EvaColors.TextMuted,
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.padding(start = 52.dp, top = 2.dp, end = 16.dp, bottom = 6.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (showScrollDown) {

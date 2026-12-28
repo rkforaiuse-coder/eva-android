@@ -201,7 +201,9 @@ class PhoneRelayService : Service() {
                         lastGeoSentMs = nowMs
                     }
                 }
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.3.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId$geoQs"
+                val keyJob = "last_chat_job_id_$persona"
+                val lastJobId = prefs.getInt(keyJob, -1)
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.4.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -271,6 +273,70 @@ class PhoneRelayService : Service() {
                             }
                             if (maxDaily > lastDailyId) {
                                 prefs.edit().putInt(keyDaily, maxDaily).apply()
+                            }
+                        }
+                    }
+                    val jObj = root?.get("chat_job_updates")?.takeIf { it.isJsonObject }?.asJsonObject
+                    if (jObj != null) {
+                        val latestJob = jObj.get("latest_id")?.asInt ?: lastJobId
+                        if (lastJobId < 0) {
+                            prefs.edit().putInt(keyJob, latestJob.coerceAtLeast(0)).apply()
+                        } else {
+                            val arr = jObj.getAsJsonArray("alerts")
+                            var maxJob = lastJobId
+                            if (arr != null) {
+                                for (el in arr) {
+                                    val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                    val aid = obj.get("id")?.asInt ?: continue
+                                    val jobId = obj.get("job_id")?.asString.orEmpty()
+                                    val jPersona = obj.get("persona")?.asString.orEmpty().ifBlank { persona }
+                                    val jSid = obj.get("session_id")?.asString.orEmpty()
+                                    val jStatus = obj.get("status")?.asString.orEmpty()
+                                    val jTitle = obj.get("title")?.asString.orEmpty().ifBlank { "Task Update" }
+                                    val jBody = obj.get("body")?.asString.orEmpty()
+                                    val jReply = obj.get("reply")?.asString.orEmpty()
+                                    val jImg = obj.get("image_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+                                    val jErr = obj.get("error")?.asString.orEmpty()
+                                    if (aid > maxJob) maxJob = aid
+
+                                    if (jobId.isNotBlank()) {
+                                        runCatching {
+                                            val chatDb = com.rushikesh.eva.data.ChatDbHelper(applicationContext)
+                                            val targetSid = jSid.ifBlank {
+                                                chatDb.getOrCreateLatestSession(com.rushikesh.eva.config.Persona.fromId(jPersona)).id
+                                            }
+                                            val msgText = when (jStatus) {
+                                                "error" -> jErr.ifBlank { jBody.ifBlank { "Task failed" } }
+                                                else -> jReply.ifBlank { jBody.ifBlank { "Completed" } }
+                                            }
+                                            val resolvedImg = jImg?.let {
+                                                when {
+                                                    it.startsWith("http") -> it
+                                                    it.startsWith("/") -> "${base.trimEnd('/')}$it"
+                                                    else -> "${base.trimEnd('/')}/$it"
+                                                }
+                                            }
+                                            chatDb.insertMessage(
+                                                com.rushikesh.eva.data.ChatMessage(
+                                                    id = "job_$jobId",
+                                                    persona = jPersona,
+                                                    role = "assistant",
+                                                    text = msgText,
+                                                    imageUrl = resolvedImg,
+                                                    isError = (jStatus == "error"),
+                                                    sessionId = targetSid
+                                                )
+                                            )
+                                            com.rushikesh.eva.network.ChatJobEventBus.emitJobUpdate(jobId, targetSid)
+                                        }
+                                    }
+                                    if (jBody.isNotBlank()) {
+                                        showDailyAlertNotification(19000 + aid, "chat_job", jTitle, jBody)
+                                    }
+                                }
+                            }
+                            if (maxJob > lastJobId) {
+                                prefs.edit().putInt(keyJob, maxJob).apply()
                             }
                         }
                     }

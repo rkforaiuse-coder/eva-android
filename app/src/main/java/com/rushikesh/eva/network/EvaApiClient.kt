@@ -18,6 +18,19 @@ data class ChatResponse(
     val reply: String = "",
     val imageUrl: String? = null,
     val caption: String? = null,
+    val error: String? = null,
+    val isAsync: Boolean = false,
+    val jobId: String? = null,
+    val progress: String? = null
+)
+
+data class ChatJobStatus(
+    val id: String,
+    val status: String,
+    val progress: String = "",
+    val reply: String = "",
+    val imageUrl: String? = null,
+    val caption: String? = null,
     val error: String? = null
 )
 
@@ -35,13 +48,13 @@ object EvaApiClient {
 
     val httpClient: OkHttpClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private val fastClient: OkHttpClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
     suspend fun checkHealth(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
@@ -58,7 +71,10 @@ object EvaApiClient {
         history: List<ChatMessage>,
         imageB64: String? = null,
         mime: String = "image/jpeg",
-        mode: String = "chat"
+        mode: String = "chat",
+        sessionId: String = "",
+        asyncMode: Boolean = true,
+        waitSec: Double = 4.5
     ): ChatResponse = withContext(Dispatchers.IO) {
         try {
             val histArr = JsonArray()
@@ -76,6 +92,9 @@ object EvaApiClient {
                     addProperty("mime", mime)
                 }
                 addProperty("mode", mode)
+                if (sessionId.isNotBlank()) addProperty("session_id", sessionId)
+                addProperty("async_mode", asyncMode)
+                addProperty("wait_s", waitSec)
                 add("history", histArr)
             }
             val req = Request.Builder()
@@ -86,19 +105,26 @@ object EvaApiClient {
                 val raw = resp.body?.string().orEmpty()
                 val obj = runCatching { gson.fromJson(raw, JsonObject::class.java) }.getOrNull()
                 if (resp.isSuccessful && obj != null && obj.get("ok")?.asBoolean == true) {
-                    val imgRaw = obj.get("image_url")?.takeIf { !it.isJsonNull }?.asString
-                    val resolvedImg = when {
-                        imgRaw.isNullOrBlank() -> null
-                        imgRaw.startsWith("http") -> imgRaw
-                        imgRaw.startsWith("/") -> "${baseUrl.trimEnd('/')}$imgRaw"
-                        else -> "${baseUrl.trimEnd('/')}/$imgRaw"
+                    val modeStr = obj.get("mode")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                    val jobIdStr = obj.get("job_id")?.takeIf { !it.isJsonNull }?.asString
+                    if (modeStr == "async" && !jobIdStr.isNullOrBlank()) {
+                        ChatResponse(
+                            ok = true,
+                            isAsync = true,
+                            jobId = jobIdStr,
+                            progress = obj.get("progress")?.takeIf { !it.isJsonNull }?.asString ?: "Working in background..."
+                        )
+                    } else {
+                        val imgRaw = obj.get("image_url")?.takeIf { !it.isJsonNull }?.asString
+                        val resolvedImg = resolveImgUrl(baseUrl, imgRaw)
+                        ChatResponse(
+                            ok = true,
+                            reply = obj.get("reply")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                            imageUrl = resolvedImg,
+                            caption = obj.get("caption")?.takeIf { !it.isJsonNull }?.asString,
+                            jobId = jobIdStr
+                        )
                     }
-                    ChatResponse(
-                        ok = true,
-                        reply = obj.get("reply")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-                        imageUrl = resolvedImg,
-                        caption = obj.get("caption")?.takeIf { !it.isJsonNull }?.asString
-                    )
                 } else {
                     val err = obj?.get("error")?.takeIf { !it.isJsonNull }?.asString
                         ?: "HTTP ${resp.code}: ${raw.take(120)}"
@@ -106,8 +132,49 @@ object EvaApiClient {
                 }
             }
         } catch (e: Exception) {
-            ChatResponse(ok = false, error = e.message ?: "Network error (check Tailscale)")
+            ChatResponse(ok = false, error = e.message ?: "Request timed out or network error — check connection")
         }
+    }
+
+    private fun resolveImgUrl(baseUrl: String, imgRaw: String?): String? = when {
+        imgRaw.isNullOrBlank() -> null
+        imgRaw.startsWith("http") -> imgRaw
+        imgRaw.startsWith("/") -> "${baseUrl.trimEnd('/')}$imgRaw"
+        else -> "${baseUrl.trimEnd('/')}/$imgRaw"
+    }
+
+    suspend fun getChatJob(baseUrl: String, jobId: String): Result<ChatJobStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/chat/jobs/$jobId")
+                .get()
+                .build()
+            fastClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val root = gson.fromJson(resp.body?.string().orEmpty(), JsonObject::class.java)
+                val j = root.getAsJsonObject("job") ?: error("Missing job payload")
+                val imgRaw = j.get("image_url")?.takeIf { !it.isJsonNull }?.asString
+                ChatJobStatus(
+                    id = j.get("id")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    status = j.get("status")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    progress = j.get("progress")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    reply = j.get("reply")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    imageUrl = resolveImgUrl(baseUrl, imgRaw),
+                    caption = j.get("caption")?.takeIf { !it.isJsonNull }?.asString,
+                    error = j.get("error")?.takeIf { !it.isJsonNull }?.asString
+                )
+            }
+        }
+    }
+
+    suspend fun stopChatJob(baseUrl: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/chat/jobs/$jobId/stop")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            fastClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
     }
 
     suspend fun fetchTts(

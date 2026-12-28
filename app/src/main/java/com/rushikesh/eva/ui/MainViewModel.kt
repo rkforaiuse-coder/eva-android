@@ -34,6 +34,10 @@ import com.rushikesh.eva.voice.LiveKitVoiceManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import com.rushikesh.eva.network.ChatJobEventBus
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +65,8 @@ data class MainUiState(
     val memorySummary: String = "",
     val isLoadingMemory: Boolean = false,
     val isSending: Boolean = false,
+    val activeJobId: String? = null,
+    val activeJobProgress: String? = null,
     val isSyncingHoncho: Boolean = false,
     val serverOnline: Boolean? = null,
     val imageGenMode: Boolean = false,
@@ -80,6 +86,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = ChatDbHelper(appCtx)
     private val settingsStore = SettingsStore(appCtx)
     private var sendJob: Job? = null
+    private var activeJobPollJob: Job? = null
+    private var activeJobId: String? = null
+    private var activeJobSessionId: String? = null
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -176,6 +185,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             syncHonchoNow(silent = true)
+            resumePersistedJobIfAny()
+            viewModelScope.launch {
+                ChatJobEventBus.events.collect { evSid ->
+                    if (evSid.isBlank() || evSid == _uiState.value.activeSessionId) {
+                        reloadActive(refreshSessions = true)
+                    }
+                }
+            }
         }
     }
 
@@ -462,9 +479,167 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopGenerating() {
+        val jid = activeJobId
+        activeJobId = null
+        activeJobSessionId = null
+        activeJobPollJob?.cancel()
+        activeJobPollJob = null
         sendJob?.cancel()
         sendJob = null
-        _uiState.update { it.copy(isSending = false, statusToast = "Stopped") }
+        clearPersistedJob()
+        _uiState.update {
+            it.copy(isSending = false, activeJobId = null, activeJobProgress = null)
+        }
+        if (!jid.isNullOrBlank()) {
+            val baseUrl = _uiState.value.settings.cleanWorkerUrl()
+            viewModelScope.launch(Dispatchers.IO) {
+                EvaApiClient.stopChatJob(baseUrl, jid)
+            }
+        }
+    }
+
+    private fun persistActiveJob(jobId: String, sessionId: String, personaId: String) {
+        appCtx.getSharedPreferences("eg_async_jobs", Context.MODE_PRIVATE).edit()
+            .putString("active_job_id", jobId)
+            .putString("active_job_session_id", sessionId)
+            .putString("active_job_persona", personaId)
+            .apply()
+    }
+
+    private fun clearPersistedJob() {
+        appCtx.getSharedPreferences("eg_async_jobs", Context.MODE_PRIVATE).edit()
+            .remove("active_job_id")
+            .remove("active_job_session_id")
+            .remove("active_job_persona")
+            .apply()
+    }
+
+    private suspend fun resumePersistedJobIfAny() {
+        val prefs = appCtx.getSharedPreferences("eg_async_jobs", Context.MODE_PRIVATE)
+        val jid = prefs.getString("active_job_id", null)?.takeIf { it.isNotBlank() } ?: return
+        val sid = prefs.getString("active_job_session_id", null).orEmpty()
+        val pId = prefs.getString("active_job_persona", null).orEmpty()
+        val baseUrl = _uiState.value.settings.cleanWorkerUrl().ifBlank {
+            withContext(Dispatchers.IO) { SettingsStore(appCtx).current().cleanWorkerUrl() }
+        }
+        val targetSid = sid.ifBlank { _uiState.value.activeSessionId }
+        if (baseUrl.isBlank() || targetSid.isBlank()) return
+        val persona = Persona.fromId(pId.ifBlank { _uiState.value.persona.id })
+        activeJobId = jid
+        activeJobSessionId = targetSid
+        _uiState.update {
+            it.copy(isSending = true, activeJobId = jid, activeJobProgress = "Resuming background task...")
+        }
+        startJobPolling(baseUrl, jid, persona, targetSid)
+    }
+
+    private fun startJobPolling(baseUrl: String, jobId: String, persona: Persona, sid: String) {
+        activeJobPollJob?.cancel()
+        activeJobPollJob = viewModelScope.launch {
+            var retryDelayMs = 2200L
+            while (isActive) {
+                val res = EvaApiClient.getChatJob(baseUrl, jobId)
+                val job = res.getOrNull()
+                if (job != null) {
+                    retryDelayMs = 2200L
+                    when (job.status) {
+                        "running" -> {
+                            _uiState.update {
+                                it.copy(
+                                    isSending = true,
+                                    serverOnline = true,
+                                    activeJobId = jobId,
+                                    activeJobProgress = job.progress.ifBlank { "Working in background..." }
+                                )
+                            }
+                        }
+                        "done" -> {
+                            val replyMsg = ChatMessage(
+                                id = "job_${job.id}",
+                                persona = persona.id,
+                                role = "assistant",
+                                text = job.reply.ifBlank { job.caption.orEmpty() },
+                                imageUrl = job.imageUrl,
+                                sessionId = sid
+                            )
+                            withContext(Dispatchers.IO) { db.insertMessage(replyMsg) }
+                            clearPersistedJob()
+                            activeJobId = null
+                            activeJobSessionId = null
+                            _uiState.update {
+                                it.copy(
+                                    isSending = false,
+                                    serverOnline = true,
+                                    activeJobId = null,
+                                    activeJobProgress = null
+                                )
+                            }
+                            reloadActive(refreshSessions = true)
+                            if (!job.imageUrl.isNullOrBlank()) refreshGallery()
+                            refreshApprovals()
+                            break
+                        }
+                        "stopped" -> {
+                            val stopMsg = ChatMessage(
+                                id = "job_${job.id}",
+                                persona = persona.id,
+                                role = "assistant",
+                                text = job.reply.ifBlank { "Task thambavla aahe (Stopped)." },
+                                sessionId = sid
+                            )
+                            withContext(Dispatchers.IO) { db.insertMessage(stopMsg) }
+                            clearPersistedJob()
+                            activeJobId = null
+                            activeJobSessionId = null
+                            _uiState.update {
+                                it.copy(isSending = false, serverOnline = true, activeJobId = null, activeJobProgress = null)
+                            }
+                            reloadActive(refreshSessions = true)
+                            break
+                        }
+                        else -> {
+                            val errMsg = ChatMessage(
+                                id = "job_${job.id}",
+                                persona = persona.id,
+                                role = "assistant",
+                                text = friendlyError(job.error ?: "Task failed"),
+                                isError = true,
+                                sessionId = sid
+                            )
+                            withContext(Dispatchers.IO) { db.insertMessage(errMsg) }
+                            clearPersistedJob()
+                            activeJobId = null
+                            activeJobSessionId = null
+                            _uiState.update {
+                                it.copy(isSending = false, serverOnline = true, activeJobId = null, activeJobProgress = null)
+                            }
+                            reloadActive(refreshSessions = true)
+                            break
+                        }
+                    }
+                } else {
+                    val errStr = res.exceptionOrNull()?.message.orEmpty()
+                    if (errStr.contains("404")) {
+                        clearPersistedJob()
+                        activeJobId = null
+                        activeJobSessionId = null
+                        _uiState.update {
+                            it.copy(isSending = false, activeJobId = null, activeJobProgress = null)
+                        }
+                        break
+                    }
+                    retryDelayMs = 3500L
+                    _uiState.update {
+                        it.copy(
+                            isSending = true,
+                            serverOnline = false,
+                            activeJobProgress = "Reconnecting — VPS var kaam chalu aahe..."
+                        )
+                    }
+                }
+                delay(retryDelayMs)
+            }
+        }
     }
 
     fun sendMessage(rawText: String, retryFromErrorId: String? = null) {
@@ -488,6 +663,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         } else null
 
+        activeJobPollJob?.cancel()
+        activeJobId = null
+        activeJobSessionId = null
+        clearPersistedJob()
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             val historyBefore = withContext(Dispatchers.IO) {
@@ -499,6 +678,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     isSending = true,
+                    activeJobId = null,
+                    activeJobProgress = null,
                     attachment = null,
                     imageGenMode = false,
                     draftText = ""
@@ -507,17 +688,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             reloadActive(refreshSessions = true)
 
             try {
+                val baseUrl = st.settings.cleanWorkerUrl()
                 val resp = EvaApiClient.sendChat(
-                    baseUrl = st.settings.cleanWorkerUrl(),
+                    baseUrl = baseUrl,
                     persona = st.persona,
                     message = apiMsg,
                     history = historyBefore.dropLast(if (userMsg != null) 1 else 0),
                     imageB64 = att?.base64,
                     mime = att?.mime ?: "image/jpeg",
-                    mode = mode
+                    mode = mode,
+                    sessionId = sid,
+                    asyncMode = true,
+                    waitSec = 4.5
                 )
-                if (resp.ok) {
+                if (resp.ok && resp.isAsync && !resp.jobId.isNullOrBlank()) {
+                    val jid = resp.jobId
+                    activeJobId = jid
+                    activeJobSessionId = sid
+                    persistActiveJob(jid, sid, st.persona.id)
+                    _uiState.update {
+                        it.copy(
+                            isSending = true,
+                            serverOnline = true,
+                            activeJobId = jid,
+                            activeJobProgress = resp.progress ?: "Working in background..."
+                        )
+                    }
+                    startJobPolling(baseUrl, jid, st.persona, sid)
+                } else if (resp.ok) {
                     val replyMsg = ChatMessage(
+                        id = resp.jobId?.let { "job_$it" } ?: java.util.UUID.randomUUID().toString(),
                         persona = st.persona.id,
                         role = "assistant",
                         text = resp.reply.ifBlank { resp.caption.orEmpty() },
@@ -525,7 +725,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         sessionId = sid
                     )
                     withContext(Dispatchers.IO) { db.insertMessage(replyMsg) }
-                    _uiState.update { it.copy(isSending = false, serverOnline = true) }
+                    _uiState.update {
+                        it.copy(isSending = false, serverOnline = true, activeJobId = null, activeJobProgress = null)
+                    }
                     reloadActive(refreshSessions = true)
                     if (!resp.imageUrl.isNullOrBlank()) refreshGallery()
                     refreshApprovals()
@@ -538,20 +740,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         sessionId = sid
                     )
                     withContext(Dispatchers.IO) { db.insertMessage(errMsg) }
-                    _uiState.update { it.copy(isSending = false, serverOnline = false) }
+                    _uiState.update {
+                        it.copy(isSending = false, serverOnline = false, activeJobId = null, activeJobProgress = null)
+                    }
                     reloadActive()
                 }
             } catch (e: CancellationException) {
-                _uiState.update { it.copy(isSending = false) }
+                if (activeJobId == null) {
+                    _uiState.update { it.copy(isSending = false, activeJobProgress = null) }
+                }
             }
         }
     }
 
     private fun friendlyError(raw: String): String = when {
         raw.contains("reset", ignoreCase = true) || raw.contains("ECONNREFUSED", ignoreCase = true) ->
-            "Connection reset — Tailscale VPN ON aahe ka ani Settings madhe HTTPS URL save aahe ka check kar."
+            "Connection reset — response yetana drop zala. Internet check karun punha try kar."
         raw.contains("timeout", ignoreCase = true) || raw.contains("UnknownHost", ignoreCase = true) ->
-            "Server reach hot nahiye — Tailscale ON karun punha try kar."
+            "Request timeout / server reach hot nahiye — task server var purna zala asu shakto; aadhi check kar mag Retry kar."
         else -> raw
     }
 
