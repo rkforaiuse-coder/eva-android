@@ -47,6 +47,7 @@ object PhoneToolExecutor {
                 "whatsapp" -> openWhatsApp(context, args.str("phone"), args.str("text").ifBlank { args.str("message") })
                 "sms" -> openSms(context, args.str("phone"), args.str("text").ifBlank { args.str("message") })
                 "screen_read" -> runAcc { it.readScreenTree() }
+                "screen_vision", "screenshot", "look_screen" -> runAcc { it.readScreenTree() }
                 "screen_tap" -> runAcc { it.tapTarget(args.str("target").ifBlank { args.str("text") }) }
                 "screen_type" -> runAcc { it.typeText(args.str("text"), args.str("target")) }
                 "screen_scroll" -> runAcc { it.scroll(args.str("direction", "down")) }
@@ -117,7 +118,7 @@ object PhoneToolExecutor {
         if (svc != null) {
             var verified = false
             var curPkg = ""
-            for (i in 0 until 7) {
+            for (i in 0 until 28) {
                 Thread.sleep(100)
                 curPkg = svc.getCurrentPackage()
                 if (curPkg.equals(match.second, ignoreCase = true)) {
@@ -128,7 +129,7 @@ object PhoneToolExecutor {
             return if (verified) {
                 PhoneExecResult(true, "VERIFIED: Opened ${match.first} (${match.second})")
             } else {
-                PhoneExecResult(false, "NOT_VERIFIED: Tried to open ${match.first}, but foreground app is still '${curPkg.ifBlank { "unknown" }}'. Check Overlay/Background launch permission.")
+                PhoneExecResult(false, "NOT_VERIFIED: Launch intent sent for ${match.first} (${match.second}), waited 2.8s, foreground is still '${curPkg.ifBlank { "unknown" }}'. App may still be loading or paused by OxygenOS background launch limits.")
             }
         }
         return PhoneExecResult(true, "VERIFIED: Launched ${match.first} (Accessibility off, could not inspect foreground)")

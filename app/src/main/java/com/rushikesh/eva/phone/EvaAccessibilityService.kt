@@ -6,6 +6,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Path
+import java.util.concurrent.Executor
+import java.io.ByteArrayOutputStream
+import android.view.Display
+import android.util.Base64
+import android.os.Build
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -73,6 +79,102 @@ class EvaAccessibilityService : AccessibilityService() {
         return getTargetAppRoot()?.packageName?.toString().orEmpty()
     }
 
+    fun captureSafeScreenshotBase64(maxDim: Int = 960, quality: Int = 72): Result<Pair<String, String>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return Result.failure(UnsupportedOperationException("Android 11+ required for native screenshot"))
+        }
+        val fgPkg = getCurrentPackage()
+        if (fgPkg.isBlank() || fgPkg == packageName) {
+            return Result.failure(IllegalStateException("Target app not in foreground (current: ${fgPkg.ifBlank { "none" }})"))
+        }
+        if (PhoneSafetyGate.isPackageBlocked(fgPkg)) {
+            return Result.failure(SecurityException("BLOCKED: Protected banking/UPI/security app ($fgPkg)"))
+        }
+        val latch = CountDownLatch(1)
+        var outB64: String? = null
+        var errMsg: String? = null
+        val exec = Executor { r -> Thread(r, "eg-a11y-shot").start() }
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                exec,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        val hwBuf = screenshot.hardwareBuffer
+                        try {
+                            val hwBmp = Bitmap.wrapHardwareBuffer(hwBuf, screenshot.colorSpace)
+                            if (hwBmp == null) {
+                                errMsg = "Hardware buffer wrap returned null"
+                            } else {
+                                try {
+                                    val swBmp = hwBmp.copy(Bitmap.Config.ARGB_8888, false)
+                                    if (swBmp == null) {
+                                        errMsg = "Software bitmap copy failed"
+                                    } else {
+                                        try {
+                                            val w = swBmp.width
+                                            val h = swBmp.height
+                                            val scale = minOf(1f, maxDim.toFloat() / maxOf(w, h).toFloat())
+                                            val scaled = if (scale < 1f) {
+                                                Bitmap.createScaledBitmap(
+                                                    swBmp,
+                                                    (w * scale).toInt().coerceAtLeast(1),
+                                                    (h * scale).toInt().coerceAtLeast(1),
+                                                    true
+                                                )
+                                            } else {
+                                                swBmp
+                                            }
+                                            try {
+                                                val baos = ByteArrayOutputStream()
+                                                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                                                outB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                                            } finally {
+                                                if (scaled !== swBmp) runCatching { scaled.recycle() }
+                                            }
+                                        } finally {
+                                            runCatching { swBmp.recycle() }
+                                        }
+                                    }
+                                } finally {
+                                    runCatching { hwBmp.recycle() }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            errMsg = e.message ?: "Screenshot encode failed"
+                        } finally {
+                            runCatching { hwBuf.close() }
+                            latch.countDown()
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        errMsg = when (errorCode) {
+                            ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS -> "Toggle E.G. Screen Agent OFF/ON once to enable screenshot"
+                            ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "Screenshot rate-limited, retry in 1s"
+                            ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY -> "Invalid display"
+                            ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR -> "Android screenshot internal error"
+                            else -> "Screenshot blocked or failed (code=$errorCode)"
+                        }
+                        latch.countDown()
+                    }
+                }
+            )
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val finished = latch.await(4, TimeUnit.SECONDS)
+        if (!finished) {
+            return Result.failure(IllegalStateException("Screenshot timed out (4s)"))
+        }
+        val b64 = outB64
+        return if (!b64.isNullOrBlank()) {
+            Result.success(fgPkg to b64)
+        } else {
+            Result.failure(IllegalStateException(errMsg ?: "Empty screenshot"))
+        }
+    }
+
     fun readScreenTree(): Result<String> {
         val root = getTargetAppRoot() ?: return Result.failure(IllegalStateException("No active screen window"))
         val pkg = root.packageName?.toString().orEmpty()
@@ -84,7 +186,7 @@ class EvaAccessibilityService : AccessibilityService() {
         val allText = StringBuilder()
 
         fun walk(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 20 || snaps.size >= 90) return
+            if (node == null || depth > 30 || snaps.size >= 160) return
             val txt = node.text?.toString()?.trim().orEmpty()
             val desc = node.contentDescription?.toString()?.trim().orEmpty()
             val clickable = node.isClickable

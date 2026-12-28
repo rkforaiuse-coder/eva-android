@@ -154,7 +154,7 @@ fun EvaDrawerContent(
                 ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 Column {
                     Text(com.rushikesh.eva.config.AppBrandName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("v4.5.0 • E.G. Wake & Always-Online", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
+                    Text("v4.5.1 • Vision & Control", style = MaterialTheme.typography.labelSmall, color = EvaColors.TextMuted)
                 }
             }
 

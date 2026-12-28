@@ -12,8 +12,8 @@ android {
         applicationId = "com.rushikesh.eva"
         minSdk = 29
         targetSdk = 35
-        versionCode = 25
-        versionName = "4.5.0"
+        versionCode = 26
+        versionName = "4.5.1"
         manifestPlaceholders["appName"] = "E.G."
         buildConfigField("boolean", "IS_GURU", "false")
     }

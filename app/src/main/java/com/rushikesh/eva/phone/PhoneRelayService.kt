@@ -50,6 +50,7 @@ data class PhoneRelayState(
 class PhoneRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollJob: Job? = null
+    private var pillAutoHideJob: Job? = null
     private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -107,6 +108,7 @@ class PhoneRelayService : Service() {
             netCallback?.let { cm.unregisterNetworkCallback(it) }
         }
         netCallback = null
+        pillAutoHideJob?.cancel()
         pollJob?.cancel()
                             pollJob = scope.launch { runPollLoop() }
                         }
@@ -179,6 +181,7 @@ class PhoneRelayService : Service() {
 
     private fun handleEmergencyStop() {
         stoppedLocally = true
+        pillAutoHideJob?.cancel()
         EvaKillSwitchOverlay.hide(this)
         _state.update { it.copy(activeTaskLabel = null, lastResult = "Stopped by user") }
         updateNotification("Stopped — Ready")
@@ -226,7 +229,7 @@ class PhoneRelayService : Service() {
                 }
                 val keyJob = "last_chat_job_id_$persona"
                 val lastJobId = prefs.getInt(keyJob, -1)
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.5.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.5.1&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -377,16 +380,53 @@ class PhoneRelayService : Service() {
                             handleEmergencyStop()
                         }
 
+                        pillAutoHideJob?.cancel()
                         val exec = if (stoppedLocally) {
                             PhoneExecResult(false, "Stopped by user")
                         } else {
                             PhoneToolExecutor.execute(applicationContext, action, args)
                         }
 
+                        val finalExec = if (
+                            !stoppedLocally &&
+                            exec.ok &&
+                            (action == "screen_read" || action == "screen_vision" || action == "screenshot" || action == "look_screen")
+                        ) {
+                            val cs = com.rushikesh.eva.voice.LiveKitVoiceManager.state.value
+                            if (cs.status == com.rushikesh.eva.voice.CallStatus.CONNECTED) {
+                                val shotRes = EvaAccessibilityService.instance?.captureSafeScreenshotBase64()
+                                if (shotRes != null && shotRes.isSuccess) {
+                                    val (fgPkg, b64) = shotRes.getOrThrow()
+                                    val sent = com.rushikesh.eva.network.EvaApiClient.sendVisionFrame(
+                                        baseUrl = base,
+                                        persona = cs.persona,
+                                        imageB64 = b64,
+                                        mime = "image/jpeg",
+                                        mode = "screen",
+                                        trigger = false,
+                                        pkg = fgPkg
+                                    )
+                                    val note = if (sent) {
+                                        "\n[Vision: Live screenshot frame sent for $fgPkg]"
+                                    } else {
+                                        "\n[Vision: Screenshot captured, upload failed — use text tree]"
+                                    }
+                                    PhoneExecResult(true, exec.message + note)
+                                } else {
+                                    val why = shotRes?.exceptionOrNull()?.message ?: "Screenshot unavailable"
+                                    PhoneExecResult(true, exec.message + "\n[Vision: text tree only — $why]")
+                                }
+                            } else {
+                                exec
+                            }
+                        } else {
+                            exec
+                        }
+
                         val resBody = JsonObject().apply {
-                            addProperty("ok", exec.ok)
-                            if (exec.ok) addProperty("result", exec.message)
-                            else addProperty("error", exec.message)
+                            addProperty("ok", finalExec.ok)
+                            if (finalExec.ok) addProperty("result", finalExec.message)
+                            else addProperty("error", finalExec.message)
                             if (stoppedLocally) addProperty("stopped", true)
                         }
                         val postReq = Request.Builder()
@@ -395,12 +435,19 @@ class PhoneRelayService : Service() {
                             .build()
                         runCatching { pollClient.newCall(postReq).execute().close() }
 
-                        _state.update { it.copy(lastResult = "$action: ${exec.message.take(80)}") }
-                        // Keep floating Stop pill visible briefly during multi-step screen loops
+                        _state.update { it.copy(lastResult = "$action: ${finalExec.message.take(80)}") }
                         if (!action.startsWith("screen_") || stoppedLocally) {
+                            pillAutoHideJob?.cancel()
                             _state.update { it.copy(activeTaskLabel = null) }
                             EvaKillSwitchOverlay.hide(applicationContext)
                             updateNotification("Phone Bridge active")
+                        } else {
+                            pillAutoHideJob = scope.launch {
+                                delay(3500)
+                                _state.update { it.copy(activeTaskLabel = null) }
+                                EvaKillSwitchOverlay.hide(applicationContext)
+                                updateNotification("Phone Bridge active")
+                            }
                         }
                     } else if (_state.value.activeTaskLabel != null) {
                         _state.update { it.copy(activeTaskLabel = null) }
