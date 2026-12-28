@@ -436,7 +436,7 @@ class PhoneRelayService : Service() {
                 .setColor(0xFF38BDF8.toInt())
                 .setLargeIcon(com.rushikesh.eva.phone.NotificationBranding.logoBitmap(applicationContext))
             .setContentTitle("${com.rushikesh.eva.config.AppBrandName} • $title")
-            .setContentText(body.take(120))
+            .setContentText(com.rushikesh.eva.phone.NotificationBranding.cleanText(body).take(120))
             .setStyle(NotificationCompat.BigTextStyle().bigText(com.rushikesh.eva.phone.NotificationBranding.cleanText(body)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

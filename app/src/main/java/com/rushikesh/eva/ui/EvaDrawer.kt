@@ -124,6 +124,7 @@ fun EvaDrawerContent(
     onOpenPhoneControl: () -> Unit = {},
     onOpenDailyOs: () -> Unit = {},
     onOpenFinance: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenTasks: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {

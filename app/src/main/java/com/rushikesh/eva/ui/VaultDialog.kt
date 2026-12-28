@@ -431,7 +431,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { loadVault() }
 
     val tfColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = EvaColors.EvaPrimary,
+        focusedBorderColor = EvaColors.TextPrimary,
         unfocusedBorderColor = EvaColors.BorderSubtle,
         focusedTextColor = EvaColors.TextPrimary,
         unfocusedTextColor = EvaColors.TextPrimary
@@ -457,7 +457,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Shield, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Rounded.Shield, null, tint = EvaColors.TextPrimary, modifier = Modifier.size(21.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -492,16 +492,16 @@ fun VaultDialog(onDismiss: () -> Unit) {
                             }
                         },
                         shape = RoundedCornerShape(50),
-                        color = EvaColors.EvaPrimary.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.5f))
+                        color = EvaColors.TextPrimary.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.5f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, "Add", tint = EvaColors.EvaPrimary, modifier = Modifier.size(15.dp))
-                            Text("Add", color = EvaColors.EvaPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Rounded.Add, "Add", tint = EvaColors.TextPrimary, modifier = Modifier.size(15.dp))
+                            Text("Add", color = EvaColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     IconButton(onClick = { scope.launch { loadVault() } }, modifier = Modifier.size(36.dp)) {
@@ -534,13 +534,13 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                 Surface(
                                     onClick = { activeTab = k },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (sel) EvaColors.EvaPrimary.copy(alpha = 0.2f) else Color.Transparent,
-                                    border = if (sel) BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f)) else null,
+                                    color = if (sel) EvaColors.TextPrimary.copy(alpha = 0.2f) else Color.Transparent,
+                                    border = if (sel) BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f)) else null,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
                                         lbl,
-                                        color = if (sel) EvaColors.EvaPrimary else EvaColors.TextSecondary,
+                                        color = if (sel) EvaColors.TextPrimary else EvaColors.TextSecondary,
                                         fontSize = 12.5.sp,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
                                         textAlign = TextAlign.Center,
@@ -581,7 +581,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         loading && docs.isEmpty() && passwords.isEmpty() -> {
-                            CircularProgressIndicator(color = EvaColors.EvaPrimary, modifier = Modifier.align(Alignment.Center))
+                            CircularProgressIndicator(color = EvaColors.TextPrimary, modifier = Modifier.align(Alignment.Center))
                         }
                         errorMsg != null && docs.isEmpty() && passwords.isEmpty() -> {
                             Column(modifier = Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -602,7 +602,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                             Surface(
                                                 shape = RoundedCornerShape(16.dp),
                                                 color = EvaColors.EvaSurface,
-                                                border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f)),
+                                                border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f)),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -611,7 +611,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                         onClick = { filePicker.launch(arrayOf("application/pdf", "image/*", "text/plain")) },
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = EvaColors.EvaCard,
-                                                        border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f)),
+                                                        border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f)),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Row(
@@ -619,10 +619,10 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                         ) {
-                                                            Icon(Icons.Rounded.UploadFile, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(20.dp))
+                                                            Icon(Icons.Rounded.UploadFile, null, tint = EvaColors.TextPrimary, modifier = Modifier.size(20.dp))
                                                             Text(
                                                                 if (pickedFilename.isNotBlank()) "Selected: $pickedFilename" else "Pick PDF / Photo from Phone",
-                                                                color = if (pickedFilename.isNotBlank()) EvaColors.EvaPrimary else EvaColors.TextSecondary,
+                                                                color = if (pickedFilename.isNotBlank()) EvaColors.TextPrimary else EvaColors.TextSecondary,
                                                                 fontSize = 13.sp,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -669,7 +669,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                         Surface(
                                                             onClick = { if (!saving) uploadDocument() },
                                                             shape = RoundedCornerShape(50),
-                                                            color = EvaColors.EvaPrimary
+                                                            color = EvaColors.TextPrimary
                                                         ) {
                                                             Text(
                                                                 if (saving) "Encrypting..." else "Encrypt & Save",
@@ -734,7 +734,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                             ) {
                                                 Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(Icons.Rounded.Description, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(19.dp))
+                                                        Icon(Icons.Rounded.Description, null, tint = EvaColors.TextPrimary, modifier = Modifier.size(19.dp))
                                                         Spacer(Modifier.width(8.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(d.title, color = EvaColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -779,16 +779,16 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                             Surface(
                                                                 onClick = { openDocument(d) },
                                                                 shape = RoundedCornerShape(50),
-                                                                color = EvaColors.EvaPrimary.copy(alpha = 0.16f),
-                                                                border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f))
+                                                                color = EvaColors.TextPrimary.copy(alpha = 0.16f),
+                                                                border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f))
                                                             ) {
                                                                 Row(
                                                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                                                     verticalAlignment = Alignment.CenterVertically,
                                                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                                 ) {
-                                                                    Icon(Icons.Rounded.OpenInNew, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(13.dp))
-                                                                    Text("Open", color = EvaColors.EvaPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                                                    Icon(Icons.Rounded.OpenInNew, null, tint = EvaColors.TextPrimary, modifier = Modifier.size(13.dp))
+                                                                    Text("Open", color = EvaColors.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                                                 }
                                                             }
                                                             IconButton(onClick = { deleteEntry("/api/vault/docs/${d.id}", d.title) }, modifier = Modifier.size(28.dp)) {
@@ -831,7 +831,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                             Surface(
                                                 shape = RoundedCornerShape(16.dp),
                                                 color = EvaColors.EvaSurface,
-                                                border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f)),
+                                                border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f)),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -874,13 +874,13 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                         Surface(
                                                             onClick = { pwdPass = generateStrongPassword(16) },
                                                             shape = RoundedCornerShape(12.dp),
-                                                            color = EvaColors.EvaPrimary.copy(alpha = 0.16f),
-                                                            border = BorderStroke(1.dp, EvaColors.EvaPrimary.copy(alpha = 0.45f))
+                                                            color = EvaColors.TextPrimary.copy(alpha = 0.16f),
+                                                            border = BorderStroke(1.dp, EvaColors.TextPrimary.copy(alpha = 0.45f))
                                                         ) {
                                                             Icon(
                                                                 Icons.Rounded.AutoFixHigh,
                                                                 "Generate Strong Password",
-                                                                tint = EvaColors.EvaPrimary,
+                                                                tint = EvaColors.TextPrimary,
                                                                 modifier = Modifier.padding(12.dp).size(20.dp)
                                                             )
                                                         }
@@ -907,7 +907,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                         Surface(
                                                             onClick = { if (!saving) savePassword() },
                                                             shape = RoundedCornerShape(50),
-                                                            color = EvaColors.EvaPrimary
+                                                            color = EvaColors.TextPrimary
                                                         ) {
                                                             Text(
                                                                 if (saving) "Saving..." else "Save Encrypted",
@@ -989,7 +989,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                             },
                                                             modifier = Modifier.size(28.dp)
                                                         ) {
-                                                            Icon(Icons.Rounded.Edit, "Edit", tint = EvaColors.EvaPrimary, modifier = Modifier.size(16.dp))
+                                                            Icon(Icons.Rounded.Edit, "Edit", tint = EvaColors.TextPrimary, modifier = Modifier.size(16.dp))
                                                         }
                                                         IconButton(onClick = { deleteEntry("/api/vault/passwords/${p.id}", p.title) }, modifier = Modifier.size(28.dp)) {
                                                             Icon(Icons.Rounded.Delete, "Delete", tint = EvaColors.TextMuted, modifier = Modifier.size(16.dp))
@@ -1023,7 +1023,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                     ) {
                                                         Text(
                                                             if (revealed) p.password else "••••••••••••",
-                                                            color = if (revealed) EvaColors.EvaPrimary else EvaColors.TextPrimary,
+                                                            color = if (revealed) EvaColors.TextPrimary else EvaColors.TextPrimary,
                                                             fontSize = 13.5.sp,
                                                             fontWeight = FontWeight.Medium,
                                                             maxLines = 1,
@@ -1045,7 +1045,7 @@ fun VaultDialog(onDismiss: () -> Unit) {
                                                                 )
                                                             }
                                                             IconButton(onClick = { copySecretToClipboard(context, "Password", p.password, true) }, modifier = Modifier.size(30.dp)) {
-                                                                Icon(Icons.Rounded.ContentCopy, "Copy Password", tint = EvaColors.EvaPrimary, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Rounded.ContentCopy, "Copy Password", tint = EvaColors.TextPrimary, modifier = Modifier.size(16.dp))
                                                             }
                                                         }
                                                     }
@@ -1072,12 +1072,12 @@ private fun VaultPill(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) EvaColors.EvaPrimary.copy(alpha = 0.18f) else EvaColors.EvaCard,
-        border = BorderStroke(1.dp, if (selected) EvaColors.EvaPrimary.copy(alpha = 0.5f) else EvaColors.BorderSubtle)
+        color = if (selected) EvaColors.TextPrimary.copy(alpha = 0.18f) else EvaColors.EvaCard,
+        border = BorderStroke(1.dp, if (selected) EvaColors.TextPrimary.copy(alpha = 0.5f) else EvaColors.BorderSubtle)
     ) {
         Text(
             label,
-            color = if (selected) EvaColors.EvaPrimary else EvaColors.TextSecondary,
+            color = if (selected) EvaColors.TextPrimary else EvaColors.TextSecondary,
             fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
