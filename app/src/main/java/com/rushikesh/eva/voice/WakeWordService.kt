@@ -199,22 +199,25 @@ class WakeWordService : Service() {
             var recorder: AudioRecord? = null
             var recognizer: Recognizer? = null
             try {
-                recorder = AudioRecord(
+                val rec = AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     sampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
                     minBuf * 2
                 )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    recorder.release()
+                recorder = rec
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    rec.release()
+                    recorder = null
                     _state.update { it.copy(listening = false, statusText = "Mic busy — retrying...") }
                     delay(2000)
                     continue
                 }
 
-                recognizer = Recognizer(model, sampleRate.toFloat(), WAKE_GRAMMAR_JSON)
-                recorder.startRecording()
+                val recog = Recognizer(model, sampleRate.toFloat(), WAKE_GRAMMAR_JSON)
+                recognizer = recog
+                rec.startRecording()
                 _state.update {
                     it.copy(
                         running = true,
@@ -230,7 +233,7 @@ class WakeWordService : Service() {
 
                 while (scope.isActive) {
                     if (isAudioBusy()) break
-                    val read = recorder.read(chunk, 0, chunk.size)
+                    val read = rec.read(chunk, 0, chunk.size)
                     if (read <= 0) {
                         delay(50)
                         continue
@@ -250,8 +253,8 @@ class WakeWordService : Service() {
 
                     if (now - lastVoiceMs <= 2600L) {
                         recognizerHasAudio = true
-                        val isFinal = recognizer.acceptWaveForm(chunk, read)
-                        val jsonStr = if (isFinal) recognizer.result else recognizer.partialResult
+                        val isFinal = recog.acceptWaveForm(chunk, read)
+                        val jsonStr = if (isFinal) recog.result else recog.partialResult
                         val heard = extractHeardText(jsonStr)
                         val matched = matchWakePersona(heard)
                         if (matched != null && (now - lastTriggerMs) > 5000L) {
@@ -265,10 +268,10 @@ class WakeWordService : Service() {
                                 )
                             }
                             // Release mic BEFORE launching LiveKit call so audio handoff is clean
-                            runCatching { recorder.stop() }
-                            runCatching { recorder.release() }
+                            runCatching { rec.stop() }
+                            runCatching { rec.release() }
                             recorder = null
-                            runCatching { recognizer.close() }
+                            runCatching { recog.close() }
                             recognizer = null
 
                             triggerHandsFreeCall(matched)
@@ -276,7 +279,7 @@ class WakeWordService : Service() {
                             break
                         }
                     } else if (recognizerHasAudio) {
-                        recognizer.reset()
+                        recog.reset()
                         recognizerHasAudio = false
                     }
                 }
