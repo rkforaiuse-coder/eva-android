@@ -24,6 +24,13 @@ object PhoneToolExecutor {
     private fun JsonObject.intVal(key: String, def: Int = -1): Int =
         runCatching { get(key)?.takeIf { !it.isJsonNull }?.asInt ?: def }.getOrDefault(def)
 
+    private fun JsonObject.boolVal(key: String, def: Boolean = false): Boolean =
+        runCatching {
+            val el = get(key)?.takeIf { !it.isJsonNull } ?: return@runCatching def
+            if (el.isJsonPrimitive && el.asJsonPrimitive.isBoolean) el.asBoolean
+            else el.asString.equals("true", ignoreCase = true) || el.asString == "1"
+        }.getOrDefault(def)
+
     fun execute(context: Context, action: String, args: JsonObject): PhoneExecResult {
         val act = action.trim().lowercase()
         return runCatching {
@@ -49,7 +56,7 @@ object PhoneToolExecutor {
                 "screen_read" -> runAcc { it.readScreenTree() }
                 "screen_vision", "screenshot", "look_screen" -> runAcc { it.readScreenTree() }
                 "screen_tap" -> runAcc { it.tapTarget(args.str("target").ifBlank { args.str("text") }) }
-                "screen_type" -> runAcc { it.typeText(args.str("text"), args.str("target")) }
+                "screen_type" -> runAcc { it.typeText(args.str("text"), args.str("target"), args.boolVal("submit", false)) }
                 "screen_scroll" -> runAcc { it.scroll(args.str("direction", "down")) }
                 "screen_nav" -> runAcc { it.navigate(args.str("direction", "back")) }
                 else -> PhoneExecResult(false, "Unknown phone action: $act")

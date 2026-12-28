@@ -223,6 +223,7 @@ class EvaAccessibilityService : AccessibilityService() {
 
         lastSnaps.clear()
         lastSnaps.addAll(snaps)
+        lastSnapsPkg = pkg
 
         val sb = StringBuilder()
         sb.append("Package: ").append(pkg).append('\n')
@@ -270,9 +271,16 @@ class EvaAccessibilityService : AccessibilityService() {
     }
 
     fun tapTarget(target: String): Result<String> {
+        val fgPkg = getCurrentPackage()
+        if (fgPkg == packageName) {
+            return Result.failure(IllegalStateException("Current foreground is E.G. app ($fgPkg), not target app. Call open_app first."))
+        }
         ensureSafeForeground().onFailure { return Result.failure(it) }
         val clean = target.trim()
         if (clean.isBlank()) return Result.failure(IllegalArgumentException("Missing tap target"))
+        if (lastSnapsPkg.isNotBlank() && !lastSnapsPkg.equals(fgPkg, ignoreCase = true)) {
+            readScreenTree()
+        }
 
         // 1. x,y coordinates
         val xy = Regex("""^(\d+)\s*,\s*(\d+)$""").matchEntire(clean)
@@ -310,17 +318,21 @@ class EvaAccessibilityService : AccessibilityService() {
         return Result.failure(IllegalArgumentException("Target '$clean' not found on screen."))
     }
 
-    fun typeText(text: String, target: String = ""): Result<String> {
+    fun typeText(text: String, target: String = "", submit: Boolean = false): Result<String> {
+        val fgPkg = getCurrentPackage()
+        if (fgPkg == packageName) {
+            return Result.failure(IllegalStateException("Current foreground is E.G. app ($fgPkg), not target app. Call open_app first."))
+        }
         val root = ensureSafeForeground().getOrElse { return Result.failure(it) }
         if (target.isNotBlank()) {
             tapTarget(target)
-            Thread.sleep(140)
+            Thread.sleep(450)
         }
         val activeRoot = getTargetAppRoot() ?: root
         var editNode = activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (editNode == null || !editNode.isEditable) {
             fun findEditable(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
-                if (n == null || depth > 18) return null
+                if (n == null || depth > 28) return null
                 if (n.isEditable && n.isVisibleToUser) return n
                 for (i in 0 until n.childCount) {
                     findEditable(n.getChild(i), depth + 1)?.let { return it }
@@ -338,15 +350,28 @@ class EvaAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        if (editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            return Result.success("Typed into input field")
+        var typed = editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        var how = "Typed"
+        if (!typed) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("eva_input", text))
+            typed = editNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            how = "Typed (pasted)"
         }
-
-        // Clipboard paste fallback for WebViews / custom inputs
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("eva_input", text))
-        if (editNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
-            return Result.success("Typed (pasted) into input field")
+        if (typed) {
+            if (submit) {
+                Thread.sleep(150)
+                val entered = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    editNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                } else {
+                    false
+                }
+                return Result.success(
+                    if (entered) "$how & submitted via IME Enter"
+                    else "$how into input field (IME Enter unavailable — tap Search button/suggestion)"
+                )
+            }
+            return Result.success("$how into input field")
         }
         return Result.failure(RuntimeException("Could not set text on field"))
     }
@@ -396,5 +421,6 @@ class EvaAccessibilityService : AccessibilityService() {
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         private val lastSnaps = CopyOnWriteArrayList<UiNodeSnap>()
+    private var lastSnapsPkg: String = ""
     }
 }
