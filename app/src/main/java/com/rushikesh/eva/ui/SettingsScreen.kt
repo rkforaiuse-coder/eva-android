@@ -32,6 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.LinearProgressIndicator
+import android.widget.Toast
+import android.content.pm.PackageManager
+import android.Manifest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -245,6 +252,101 @@ fun SettingsScreen(
                     )
                 }
                 Switch(checked = autoSpeak, onCheckedChange = { autoSpeak = it })
+            }
+
+            // Offline Wake Word ("Hey Guru" / "Hey Eva") Card
+            val wakeState by com.rushikesh.eva.voice.WakeWordService.state.collectAsState()
+            val wakeDl by com.rushikesh.eva.voice.WakeWordModelManager.downloadState.collectAsState()
+            var wakeEnabled by remember { mutableStateOf(com.rushikesh.eva.voice.WakeWordService.isEnabled(ctx)) }
+            LaunchedEffect(Unit) {
+                com.rushikesh.eva.voice.WakeWordModelManager.refreshState(ctx)
+            }
+            Surface(
+                color = EvaColors.EvaCard,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, EvaColors.BorderSubtle, RoundedCornerShape(16.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Offline Wake Word (Hey Guru / Hey Eva)",
+                                fontWeight = FontWeight.SemiBold,
+                                color = EvaColors.TextPrimary
+                            )
+                            Text(
+                                "Phone lock astanahi direct voice call start hoil (Zero API key)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EvaColors.TextMuted
+                            )
+                        }
+                        Switch(
+                            checked = wakeEnabled,
+                            onCheckedChange = { on ->
+                                if (on) {
+                                    val hasMic = ContextCompat.checkSelfPermission(
+                                        ctx, Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!hasMic) {
+                                        Toast.makeText(ctx, "Microphone permission allow kar aadhi.", Toast.LENGTH_SHORT).show()
+                                        return@Switch
+                                    }
+                                    if (!com.rushikesh.eva.voice.WakeWordModelManager.isModelReady(ctx)) {
+                                        Toast.makeText(ctx, "Downloading offline model (~36 MB)...", Toast.LENGTH_SHORT).show()
+                                        com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(ctx) { ok ->
+                                            if (ok) {
+                                                com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, true)
+                                            }
+                                        }
+                                        wakeEnabled = true
+                                    } else {
+                                        wakeEnabled = true
+                                        com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, true)
+                                    }
+                                } else {
+                                    wakeEnabled = false
+                                    com.rushikesh.eva.voice.WakeWordService.setEnabled(ctx, false)
+                                }
+                            }
+                        )
+                    }
+
+                    val statusLine = when {
+                        wakeDl.isDownloading -> wakeDl.message
+                        wakeState.running -> wakeState.statusText
+                        wakeDl.isReady -> "Model ready (Off)"
+                        else -> wakeDl.message.ifBlank { "Offline en-in model (~36 MB) download lagel" }
+                    }
+                    Text(
+                        text = "Status: $statusLine",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (wakeState.listening) EvaColors.EvaPrimary else EvaColors.TextMuted
+                    )
+
+                    if (wakeDl.isDownloading) {
+                        LinearProgressIndicator(
+                            progress = { wakeDl.progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (!wakeDl.isReady) {
+                        OutlinedButton(
+                            onClick = { com.rushikesh.eva.voice.WakeWordModelManager.downloadAndExtract(ctx) },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Download Offline Wake Model (~36 MB)")
+                        }
+                    }
+                }
             }
 
             Row(

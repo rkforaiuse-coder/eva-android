@@ -29,6 +29,7 @@ class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
     private var showSettings by mutableStateOf(false)
     private var showCallScreen by mutableStateOf(false)
+    private var lockedCallMode by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -45,6 +46,9 @@ class MainActivity : FragmentActivity() {
 
         requestRuntimePermissions()
         if (PhoneRelayService.isBridgeEnabled(this)) PhoneRelayService.start(this)
+        if (com.rushikesh.eva.voice.WakeWordService.isEnabled(this) && com.rushikesh.eva.voice.WakeWordModelManager.isModelReady(this)) {
+            com.rushikesh.eva.voice.WakeWordService.start(this)
+        }
         handleLaunchIntent(intent)
 
         setContent {
@@ -63,6 +67,15 @@ class MainActivity : FragmentActivity() {
                 if (callState.status == CallStatus.IDLE) {
                     showCallScreen = false
                     ScreenShareService.stop(this@MainActivity)
+                    if (lockedCallMode) {
+                        lockedCallMode = false
+                        setShowWhenLocked(false)
+                        setTurnScreenOn(false)
+                        val km = getSystemService(android.app.KeyguardManager::class.java)
+                        if (km?.isKeyguardLocked == true) {
+                            moveTaskToBack(true)
+                        }
+                    }
                 }
             }
 
@@ -187,6 +200,11 @@ class MainActivity : FragmentActivity() {
         requestLocationPermissionOnceIfNeeded()
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.onAppResumed()
+    }
+
     override fun onStop() {
         super.onStop()
         val liveOrSharing = ScreenShareService.isSharing.value ||
@@ -204,6 +222,22 @@ class MainActivity : FragmentActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra("wake_call", false)) {
+            intent.removeExtra("wake_call")
+            intent.removeExtra("start_call")
+            val pId = intent.getStringExtra("wake_persona").orEmpty()
+            intent.removeExtra("wake_persona")
+            val target = Persona.fromId(pId.ifBlank { PersonaManager.active.id })
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            if (km?.isKeyguardLocked == true) {
+                lockedCallMode = true
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            }
+            vm.startWakeVoiceCall(target)
+            showCallScreen = true
+            return
+        }
         if (intent.getBooleanExtra("start_call", false)) {
             intent.removeExtra("start_call")
             val visionB64 = PendingScreenContext.consumeVisionImage()

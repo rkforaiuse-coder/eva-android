@@ -12,8 +12,8 @@ android {
         applicationId = "com.rushikesh.eva"
         minSdk = 29
         targetSdk = 35
-        versionCode = 24
-        versionName = "4.4.0"
+        versionCode = 25
+        versionName = "4.5.0"
         manifestPlaceholders["appName"] = "E.G."
         buildConfigField("boolean", "IS_GURU", "false")
     }
@@ -70,4 +70,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.0")
     implementation("androidx.camera:camera-view:1.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("com.alphacephei:vosk-android:0.3.47") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
 }

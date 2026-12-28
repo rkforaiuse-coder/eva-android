@@ -10,6 +10,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import com.rushikesh.eva.phone.PhoneRelayService
+import android.net.Network
+import android.net.ConnectivityManager
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -89,6 +92,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var activeJobPollJob: Job? = null
     private var activeJobId: String? = null
     private var activeJobSessionId: String? = null
+    private var offlineRetryJob: Job? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -131,9 +136,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiveKitVoiceManager.setApprovalListener { refreshApprovals() }
         refreshMcpServers(false)
         refreshApprovals()
+        viewModelScope.launch {
+            PhoneRelayService.state.collect { rs ->
+                if (rs.connected && _uiState.value.serverOnline != true) {
+                    _uiState.update { it.copy(serverOnline = true) }
+                    offlineRetryJob?.cancel()
+                    offlineRetryJob = null
+                }
+            }
+        }
+        runCatching {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    EvaApiClient.evictConnections()
+                    checkServerHealth()
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        }
     }
 
     override fun onCleared() {
+        offlineRetryJob?.cancel()
+        runCatching {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            netCallback?.let { cm.unregisterNetworkCallback(it) }
+        }
+        netCallback = null
         LiveKitVoiceManager.setTranscriptListener(null)
         LiveKitVoiceManager.setApprovalListener(null)
         super.onCleared()
@@ -443,6 +474,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ok = EvaApiClient.checkHealth(url)
             _uiState.update { it.copy(serverOnline = ok) }
+            if (ok) {
+                offlineRetryJob?.cancel()
+                offlineRetryJob = null
+            } else {
+                startOfflineAutoRetryLoop()
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        if (PhoneRelayService.isBridgeEnabled(appCtx) && !PhoneRelayService.state.value.running) {
+            PhoneRelayService.start(appCtx)
+        }
+        if (PhoneRelayService.state.value.connected) {
+            _uiState.update { it.copy(serverOnline = true) }
+        }
+        if (_uiState.value.serverOnline != true) {
+            EvaApiClient.evictConnections()
+        }
+        checkServerHealth()
+        if (activeJobId == null) {
+            viewModelScope.launch { resumePersistedJobIfAny() }
+        }
+    }
+
+    private fun startOfflineAutoRetryLoop() {
+        if (offlineRetryJob?.isActive == true) return
+        offlineRetryJob = viewModelScope.launch {
+            while (isActive && _uiState.value.serverOnline != true) {
+                delay(5000)
+                val url = _uiState.value.settings.cleanWorkerUrl()
+                if (url.isBlank()) continue
+                EvaApiClient.evictConnections()
+                val ok = EvaApiClient.checkHealth(url)
+                if (ok) {
+                    _uiState.update { it.copy(serverOnline = true) }
+                    break
+                }
+            }
         }
     }
 
@@ -833,6 +903,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
         true
     }.getOrDefault(false)
+
+    fun startWakeVoiceCall(target: Persona) {
+        TtsAudioPlayer.stop()
+        if (LiveKitVoiceManager.state.value.status != CallStatus.IDLE) {
+            if (LiveKitVoiceManager.state.value.persona == target) return
+            ScreenShareService.stop(appCtx)
+            LiveKitVoiceManager.endCall(appCtx)
+        }
+        PersonaManager.set(appCtx, target)
+        _uiState.update {
+            it.copy(
+                persona = target,
+                isSending = false,
+                sessionSearch = "",
+                imageGenMode = false,
+                attachment = null
+            )
+        }
+        viewModelScope.launch {
+            val (session, msgs, list, gallery) = withContext(Dispatchers.IO) {
+                val s = db.getOrCreateLatestSession(target)
+                Quad(
+                    s,
+                    db.getMessagesForSession(s.id),
+                    db.getSessions(target, ""),
+                    db.getGeneratedImages(target)
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    persona = target,
+                    activeSessionId = session.id,
+                    activeSessionTitle = session.title,
+                    draftText = session.draftText,
+                    messages = msgs,
+                    sessions = list,
+                    galleryItems = gallery
+                )
+            }
+            LiveKitVoiceManager.startCall(appCtx, target, session.id, msgs, null)
+        }
+    }
 
     fun startVoiceCall(persona: Persona = _uiState.value.persona, pendingVisionB64: String? = null) {
         val sid = _uiState.value.activeSessionId.ifBlank { db.defaultSessionId(persona) }

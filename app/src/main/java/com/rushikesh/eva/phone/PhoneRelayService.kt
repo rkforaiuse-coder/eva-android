@@ -50,6 +50,7 @@ data class PhoneRelayState(
 class PhoneRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollJob: Job? = null
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val pollClient = com.rushikesh.eva.network.EgAuth.newClientBuilder()
@@ -93,6 +94,28 @@ class PhoneRelayService : Service() {
         }
         startForegroundSafe("Phone Bridge active")
         _state.update { it.copy(running = true) }
+        if (netCallback == null) {
+            runCatching {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        pollClient.connectionPool.evictAll()
+                        com.rushikesh.eva.network.EvaApiClient.evictConnections()
+                        if (_state.value.running && !_state.value.connected) {
+                            runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            netCallback?.let { cm.unregisterNetworkCallback(it) }
+        }
+        netCallback = null
+        pollJob?.cancel()
+                            pollJob = scope.launch { runPollLoop() }
+                        }
+                    }
+                }
+                cm.registerDefaultNetworkCallback(cb)
+                netCallback = cb
+            }
+        }
         if (pollJob == null || pollJob?.isActive != true) {
             pollJob = scope.launch { runPollLoop() }
         }
@@ -203,7 +226,7 @@ class PhoneRelayService : Service() {
                 }
                 val keyJob = "last_chat_job_id_$persona"
                 val lastJobId = prefs.getInt(keyJob, -1)
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.4.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.5.0&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -387,7 +410,8 @@ class PhoneRelayService : Service() {
                 }
             } catch (_: Exception) {
                 _state.update { it.copy(connected = false) }
-                delay(4000)
+                runCatching { pollClient.connectionPool.evictAll() }
+                delay(3000)
             }
         }
     }

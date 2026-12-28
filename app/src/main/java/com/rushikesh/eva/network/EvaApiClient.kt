@@ -57,9 +57,23 @@ object EvaApiClient {
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
+    fun evictConnections() {
+        runCatching { httpClient.connectionPool.evictAll() }
+        runCatching { fastClient.connectionPool.evictAll() }
+    }
+
     suspend fun checkHealth(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+        val clean = baseUrl.trimEnd('/')
+        if (clean.isBlank()) return@withContext false
+        val first = runCatching {
+            val req = Request.Builder().url("$clean/health").get().build()
+            fastClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+        if (first) return@withContext true
+        // Retry once after evicting stale TLS/TCP sockets from Android Doze/Wi-Fi switch
+        evictConnections()
         runCatching {
-            val req = Request.Builder().url("${baseUrl.trimEnd('/')}/health").get().build()
+            val req = Request.Builder().url("$clean/health").get().build()
             fastClient.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
     }
