@@ -121,7 +121,7 @@ object PhoneToolExecutor {
     }
 
     private fun returnToEg(context: Context): PhoneExecResult {
-        val intent = Intent(context, com.rushikesh.eva.MainActivity::class.java).apply {
+        val intent = Intent(context, com.rushikesh.eva.ui.MainActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
