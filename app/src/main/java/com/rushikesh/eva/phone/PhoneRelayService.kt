@@ -229,7 +229,7 @@ class PhoneRelayService : Service() {
                 }
                 val keyJob = "last_chat_job_id_$persona"
                 val lastJobId = prefs.getInt(keyJob, -1)
-                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.5.1&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
+                val url = "$base/api/phone/poll?timeout=$pollTimeout&acc=$acc&notif=$notif&ovl=$ovl&v=4.5.4&persona=$persona&after_task_id=$lastTaskId&after_daily_id=$lastDailyId&after_job_id=$lastJobId$geoQs"
                 val req = Request.Builder().url(url).get().build()
                 pollClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -376,8 +376,10 @@ class PhoneRelayService : Service() {
                         val pillLabel = "${com.rushikesh.eva.config.AppBrandName}: $action"
                         _state.update { it.copy(activeTaskLabel = pillLabel) }
                         updateNotification("Running: $action (Tap STOP to halt)")
-                        EvaKillSwitchOverlay.show(applicationContext, pillLabel) {
-                            handleEmergencyStop()
+                        if (action != "return_to_eg") {
+                            EvaKillSwitchOverlay.show(applicationContext, pillLabel) {
+                                handleEmergencyStop()
+                            }
                         }
 
                         pillAutoHideJob?.cancel()
@@ -387,37 +389,42 @@ class PhoneRelayService : Service() {
                             PhoneToolExecutor.execute(applicationContext, action, args)
                         }
 
-                        val finalExec = if (
-                            !stoppedLocally &&
-                            exec.ok &&
-                            (action == "screen_read" || action == "screen_vision" || action == "screenshot" || action == "look_screen")
-                        ) {
-                            val cs = com.rushikesh.eva.voice.LiveKitVoiceManager.state.value
-                            if (cs.status == com.rushikesh.eva.voice.CallStatus.CONNECTED) {
-                                val shotRes = EvaAccessibilityService.instance?.captureSafeScreenshotBase64()
-                                if (shotRes != null && shotRes.isSuccess) {
-                                    val (fgPkg, b64) = shotRes.getOrThrow()
-                                    val sent = com.rushikesh.eva.network.EvaApiClient.sendVisionFrame(
-                                        baseUrl = base,
-                                        persona = cs.persona,
-                                        imageB64 = b64,
-                                        mime = "image/jpeg",
-                                        mode = "screen",
-                                        trigger = false,
-                                        pkg = fgPkg
-                                    )
-                                    val note = if (sent) {
-                                        "\n[Vision: Live screenshot frame sent for $fgPkg]"
-                                    } else {
-                                        "\n[Vision: Screenshot captured, upload failed — use text tree]"
+
+                        val agentMode = args.get("agent_mode")?.takeIf { !it.isJsonNull }?.let { el ->
+                            if (el.isJsonPrimitive && el.asJsonPrimitive.isBoolean) el.asBoolean
+                            else el.asString.equals("true", ignoreCase = true) || el.asString == "1"
+                        } ?: false
+                        val wantShot = action == "screen_vision" || action == "screenshot" || action == "look_screen" || (!agentMode && action == "screen_read")
+                        var capturedB64: String? = null
+                        var capturedPkg: String? = null
+                        val finalExec = if (!stoppedLocally && exec.ok && wantShot) {
+                            val shotRes = EvaAccessibilityService.instance?.captureSafeScreenshotBase64(maxDim = 540, quality = 52)
+                            if (shotRes != null && shotRes.isSuccess) {
+                                val (fgPkg, b64) = shotRes.getOrThrow()
+                                capturedB64 = b64
+                                capturedPkg = fgPkg
+                                if (!agentMode) {
+                                    val cs = com.rushikesh.eva.voice.LiveKitVoiceManager.state.value
+                                    if (cs.status == com.rushikesh.eva.voice.CallStatus.CONNECTED) {
+                                        scope.launch {
+                                            runCatching {
+                                                com.rushikesh.eva.network.EvaApiClient.sendVisionFrame(
+                                                    baseUrl = base,
+                                                    persona = cs.persona,
+                                                    imageB64 = b64,
+                                                    mime = "image/jpeg",
+                                                    mode = "screen",
+                                                    trigger = false,
+                                                    pkg = fgPkg
+                                                )
+                                            }
+                                        }
                                     }
-                                    PhoneExecResult(true, exec.message + note)
-                                } else {
-                                    val why = shotRes?.exceptionOrNull()?.message ?: "Screenshot unavailable"
-                                    PhoneExecResult(true, exec.message + "\n[Vision: text tree only — $why]")
                                 }
+                                PhoneExecResult(true, exec.message + "\n[Vision: Screenshot attached ($fgPkg)]")
                             } else {
-                                exec
+                                val why = shotRes?.exceptionOrNull()?.message ?: "Screenshot unavailable"
+                                PhoneExecResult(true, exec.message + "\n[Vision: text tree only — $why]")
                             }
                         } else {
                             exec
@@ -428,6 +435,10 @@ class PhoneRelayService : Service() {
                             if (finalExec.ok) addProperty("result", finalExec.message)
                             else addProperty("error", finalExec.message)
                             if (stoppedLocally) addProperty("stopped", true)
+                            if (!capturedB64.isNullOrBlank()) {
+                                addProperty("image_b64", capturedB64)
+                                addProperty("image_pkg", capturedPkg.orEmpty())
+                            }
                         }
                         val postReq = Request.Builder()
                             .url("$base/api/phone/result/$cmdId")
@@ -443,7 +454,7 @@ class PhoneRelayService : Service() {
                             updateNotification("Phone Bridge active")
                         } else {
                             pillAutoHideJob = scope.launch {
-                                delay(3500)
+                                delay(2200)
                                 _state.update { it.copy(activeTaskLabel = null) }
                                 EvaKillSwitchOverlay.hide(applicationContext)
                                 updateNotification("Phone Bridge active")

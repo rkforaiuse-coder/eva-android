@@ -175,6 +175,22 @@ class EvaAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun readScreenTreeAfterSettle(
+        minWaitMs: Long = 160L,
+        maxWaitMs: Long = 480L
+    ): Result<String> {
+        if (minWaitMs > 0) Thread.sleep(minWaitMs)
+        val start = System.currentTimeMillis()
+        var res = readScreenTree()
+        while (System.currentTimeMillis() - start < (maxWaitMs - minWaitMs)) {
+            val txt = res.getOrNull().orEmpty()
+            if (res.isSuccess && txt.count { it == '\n' } >= 3) break
+            Thread.sleep(65)
+            res = readScreenTree()
+        }
+        return res
+    }
+
     fun readScreenTree(): Result<String> {
         val root = getTargetAppRoot() ?: return Result.failure(IllegalStateException("No active screen window"))
         val pkg = root.packageName?.toString().orEmpty()
@@ -326,7 +342,11 @@ class EvaAccessibilityService : AccessibilityService() {
         val root = ensureSafeForeground().getOrElse { return Result.failure(it) }
         if (target.isNotBlank()) {
             tapTarget(target)
-            Thread.sleep(450)
+            for (i in 0 until 5) {
+                Thread.sleep(65)
+                val r = getTargetAppRoot() ?: root
+                if (r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable == true) break
+            }
         }
         val activeRoot = getTargetAppRoot() ?: root
         var editNode = activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
@@ -345,7 +365,7 @@ class EvaAccessibilityService : AccessibilityService() {
 
         editNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         editNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        Thread.sleep(70)
+        Thread.sleep(30)
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
@@ -360,7 +380,7 @@ class EvaAccessibilityService : AccessibilityService() {
         }
         if (typed) {
             if (submit) {
-                Thread.sleep(150)
+                Thread.sleep(75)
                 val entered = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     editNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
                 } else {

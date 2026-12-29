@@ -35,7 +35,8 @@ object PhoneToolExecutor {
         val act = action.trim().lowercase()
         return runCatching {
             when (act) {
-                "open_app" -> openApp(context, args.str("app").ifBlank { args.str("query") })
+                "open_app" -> openApp(context, args.str("app").ifBlank { args.str("query") }, args.boolVal("with_tree", false))
+                "return_to_eg", "open_eg", "bring_to_front" -> returnToEg(context)
                 "get_location", "location", "gps" -> LocationMapsHelper.getLocation(context, args)
                 "maps_navigate", "navigate", "directions" -> LocationMapsHelper.navigate(context, args)
                 "maps_search", "find_place", "maps" -> LocationMapsHelper.search(context, args)
@@ -55,10 +56,10 @@ object PhoneToolExecutor {
                 "sms" -> openSms(context, args.str("phone"), args.str("text").ifBlank { args.str("message") })
                 "screen_read" -> runAcc { it.readScreenTree() }
                 "screen_vision", "screenshot", "look_screen" -> runAcc { it.readScreenTree() }
-                "screen_tap" -> runAcc { it.tapTarget(args.str("target").ifBlank { args.str("text") }) }
-                "screen_type" -> runAcc { it.typeText(args.str("text"), args.str("target"), args.boolVal("submit", false)) }
-                "screen_scroll" -> runAcc { it.scroll(args.str("direction", "down")) }
-                "screen_nav" -> runAcc { it.navigate(args.str("direction", "back")) }
+                "screen_tap" -> runAcc(withTree = args.boolVal("with_tree", false), settleMinMs = 190L, settleMaxMs = 500L) { it.tapTarget(args.str("target").ifBlank { args.str("text") }) }
+                "screen_type" -> { val sub = args.boolVal("submit", false); runAcc(withTree = args.boolVal("with_tree", false), settleMinMs = if (sub) 380L else 170L, settleMaxMs = if (sub) 820L else 460L) { it.typeText(args.str("text"), args.str("target"), sub) } }
+                "screen_scroll" -> runAcc(withTree = args.boolVal("with_tree", false), settleMinMs = 180L, settleMaxMs = 440L) { it.scroll(args.str("direction", "down")) }
+                "screen_nav" -> runAcc(withTree = args.boolVal("with_tree", false), settleMinMs = 190L, settleMaxMs = 480L) { it.navigate(args.str("direction", "back")) }
                 else -> PhoneExecResult(false, "Unknown phone action: $act")
             }
         }.getOrElse { err ->
@@ -66,16 +67,28 @@ object PhoneToolExecutor {
         }
     }
 
-    private fun runAcc(block: (EvaAccessibilityService) -> Result<String>): PhoneExecResult {
+    private fun runAcc(
+        withTree: Boolean = false,
+        settleMinMs: Long = 190L,
+        settleMaxMs: Long = 500L,
+        block: (EvaAccessibilityService) -> Result<String>
+    ): PhoneExecResult {
         val svc = EvaAccessibilityService.instance
             ?: return PhoneExecResult(false, "Eva Screen Agent (Accessibility) band aahe. Drawer -> Phone Control madhe ON kar.")
         val res = block(svc)
         return res.fold(
             onSuccess = { msg ->
                 if (!msg.startsWith("Package:")) {
-                    Thread.sleep(160)
-                    val cur = svc.getCurrentPackage()
-                    PhoneExecResult(true, "VERIFIED: $msg | Foreground: $cur")
+                    if (withTree) {
+                        val tree = svc.readScreenTreeAfterSettle(minWaitMs = settleMinMs, maxWaitMs = settleMaxMs).getOrNull().orEmpty()
+                        val cur = svc.getCurrentPackage()
+                        val suffix = if (tree.isNotBlank()) "\n--- SCREEN ---\n$tree" else ""
+                        PhoneExecResult(true, "VERIFIED: $msg | Foreground: $cur$suffix")
+                    } else {
+                        Thread.sleep(75)
+                        val cur = svc.getCurrentPackage()
+                        PhoneExecResult(true, "VERIFIED: $msg | Foreground: $cur")
+                    }
                 } else {
                     PhoneExecResult(true, msg)
                 }
@@ -107,7 +120,19 @@ object PhoneToolExecutor {
         return PhoneExecResult(true, apps.joinToString("\n") { "${it.first} (${it.second})" })
     }
 
-    private fun openApp(context: Context, query: String): PhoneExecResult {
+    private fun returnToEg(context: Context): PhoneExecResult {
+        val intent = Intent(context, com.rushikesh.eva.MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            )
+        }
+        context.startActivity(intent)
+        return PhoneExecResult(true, "Returned to E.G. app")
+    }
+
+    private fun openApp(context: Context, query: String, withTree: Boolean = false): PhoneExecResult {
         val q = query.trim().lowercase()
         if (q.isBlank()) return PhoneExecResult(false, "App name missing")
         if (PhoneSafetyGate.isPackageBlocked(q)) {
@@ -125,8 +150,8 @@ object PhoneToolExecutor {
         if (svc != null) {
             var verified = false
             var curPkg = ""
-            for (i in 0 until 28) {
-                Thread.sleep(100)
+            for (i in 0 until 56) {
+                Thread.sleep(50)
                 curPkg = svc.getCurrentPackage()
                 if (curPkg.equals(match.second, ignoreCase = true)) {
                     verified = true
@@ -134,7 +159,7 @@ object PhoneToolExecutor {
                 }
             }
             return if (verified) {
-                PhoneExecResult(true, "VERIFIED: Opened ${match.first} (${match.second})")
+                PhoneExecResult(true, "VERIFIED: Opened ${match.first} (${match.second})" + if (withTree) { val t = svc.readScreenTreeAfterSettle(minWaitMs = 180L, maxWaitMs = 680L).getOrNull().orEmpty(); if (t.isNotBlank()) "\n--- SCREEN ---\n$t" else "" } else "")
             } else {
                 PhoneExecResult(false, "NOT_VERIFIED: Launch intent sent for ${match.first} (${match.second}), waited 2.8s, foreground is still '${curPkg.ifBlank { "unknown" }}'. App may still be loading or paused by OxygenOS background launch limits.")
             }
