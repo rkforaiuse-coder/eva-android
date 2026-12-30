@@ -3,6 +3,7 @@ package com.rushikesh.eva.ui
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
@@ -124,6 +125,7 @@ fun EvaDrawerContent(
     onOpenPhoneControl: () -> Unit = {},
     onOpenDailyOs: () -> Unit = {},
     onOpenFinance: () -> Unit = {},
+    onOpenCalls: () -> Unit = {},
     onOpenVault: () -> Unit = {},
     onOpenTasks: () -> Unit = {},
     onOpenSettings: () -> Unit
@@ -264,6 +266,7 @@ fun EvaDrawerContent(
             DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
             DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
             DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Accounts", onOpenFinance)
+            DrawerFooterItem(Icons.Rounded.Call, "Calls & Contacts", onOpenCalls)
             DrawerFooterItem(Icons.Rounded.Lock, "Personal Vault", onOpenVault)
             DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
             DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)

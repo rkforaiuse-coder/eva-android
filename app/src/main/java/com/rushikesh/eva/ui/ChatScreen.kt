@@ -190,6 +190,7 @@ fun ChatScreen(
     var showPhoneControl by remember { mutableStateOf(false) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
+    var showCalls by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
     var showDailyOs by remember { mutableStateOf(false) }
     var showPersonaMenu by remember { mutableStateOf(false) }
@@ -299,6 +300,10 @@ fun ChatScreen(
                 onOpenFinance = {
                     scope.launch { drawerState.close() }
                     showFinance = true
+                },
+                onOpenCalls = {
+                    scope.launch { drawerState.close() }
+                    showCalls = true
                 },
                 onOpenVault = {
                     scope.launch { drawerState.close() }
@@ -750,6 +755,7 @@ fun ChatScreen(
     }
     if (showDailyOs) { DailyOsDialog(onDismiss = { showDailyOs = false }) }
     if (showFinance) { FinanceDialog(onDismiss = { showFinance = false }) }
+    if (showCalls) { CallsDialog(onDismiss = { showCalls = false }) }
     if (showVault) { VaultDialog(onDismiss = { showVault = false }) }
     if (showBackgroundTasks) { BackgroundTasksDialog(onDismiss = { showBackgroundTasks = false }) }
     if (showPhoneControl) {
