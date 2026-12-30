@@ -57,7 +57,7 @@ data class ContactEntryUi(
 fun CallsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember { OkHttpClient() }
+    val client = remember { com.rushikesh.eva.network.EgAuth.newClientBuilder().build() }
     val gson = remember { Gson() }
 
     var tab by remember { mutableIntStateOf(0) }
@@ -80,7 +80,7 @@ fun CallsDialog(onDismiss: () -> Unit) {
             try {
                 val url = "${baseUrl()}/api/calls/dashboard"
                 val bodyStr = withContext(Dispatchers.IO) {
-                    client.newCall(Request.Builder().url(url).get().build()).execute().use { it.body?.string().orEmpty() }
+                    client.newCall(Request.Builder().url(url).get().build()).execute().use { r -> if (!r.isSuccessful) error("HTTP ${r.code}"); r.body?.string().orEmpty() }
                 }
                 val root = gson.fromJson(bodyStr, JsonObject::class.java)
                 val stats = root?.getAsJsonObject("stats")

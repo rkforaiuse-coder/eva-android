@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object CallsSyncHelper {
-    private val client = OkHttpClient.Builder()
+    private val client = com.rushikesh.eva.network.EgAuth.newClientBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(90, TimeUnit.SECONDS)
