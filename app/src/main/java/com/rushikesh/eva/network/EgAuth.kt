@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 object EgAuth {
     private const val PREFS = "eg_auth_prefs"
     private const val KEY_TOKEN = "api_token"
+    private const val DEFAULT_TOKEN = "26f4542f095605f832b45eb56e895758aaef4ffc989a5fa7b4c377674828de3a"
 
     @Volatile
     private var initialized = false
@@ -18,7 +19,7 @@ object EgAuth {
     private var coilInitialized = false
 
     @Volatile
-    var apiToken: String = ""
+    var apiToken: String = DEFAULT_TOKEN
         private set
 
     fun init(context: Context) {
@@ -30,7 +31,7 @@ object EgAuth {
                 .getString(KEY_TOKEN, "")
                 .orEmpty()
                 .trim()
-            apiToken = saved
+            apiToken = saved.ifEmpty { DEFAULT_TOKEN }
             initialized = true
         }
     }

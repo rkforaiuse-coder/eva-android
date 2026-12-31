@@ -191,6 +191,36 @@ fun ChatScreen(
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
     var showCalls by remember { mutableStateOf(false) }
+    var evaMoodName by remember { mutableStateOf("") }
+    var evaMoodIntensity by remember { mutableIntStateOf(5) }
+    var evaMoodReason by remember { mutableStateOf("") }
+    var evaMoodSecret by remember { mutableStateOf(false) }
+    val evaMoodClient = remember { com.rushikesh.eva.network.EgAuth.newClientBuilder().build() }
+    val evaMoodGson = remember { com.google.gson.Gson() }
+
+    LaunchedEffect(uiState.persona, uiState.messages.size) {
+        if (uiState.persona != Persona.EVA) return@LaunchedEffect
+        suspend fun fetchMood() {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val bUrl = com.rushikesh.eva.data.SettingsStore(context).settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                    val req = okhttp3.Request.Builder().url("$bUrl/api/eva/mood").get().build()
+                    evaMoodClient.newCall(req).execute().use { r ->
+                        if (r.isSuccessful) {
+                            val js = evaMoodGson.fromJson(r.body?.string().orEmpty(), com.google.gson.JsonObject::class.java)
+                            evaMoodName = js?.get("mood")?.asString.orEmpty()
+                            evaMoodIntensity = js?.get("intensity")?.asInt ?: 5
+                            evaMoodReason = js?.get("reason")?.asString.orEmpty()
+                            evaMoodSecret = js?.get("secret_active")?.asBoolean ?: false
+                        }
+                    }
+                }
+            }
+        }
+        fetchMood()
+        kotlinx.coroutines.delay(2500)
+        fetchMood()
+    }
     var showVault by remember { mutableStateOf(false) }
     var showDailyOs by remember { mutableStateOf(false) }
     var showPersonaMenu by remember { mutableStateOf(false) }
@@ -345,8 +375,29 @@ fun ChatScreen(
                                         )
                                         .padding(horizontal = 4.dp, vertical = 3.dp)
                                 ) {
+                                    val evaMoodMeta = remember(evaMoodName, evaMoodSecret) {
+                                        val m = evaMoodName.trim().lowercase()
+                                        when {
+                                            evaMoodSecret -> Triple("🔥", "Intense", Color(0xFFF43F5E))
+                                            m.contains("play") || m.contains("teas") || m.contains("flirt") -> Triple("😊", "Playful", Color(0xFFF59E0B))
+                                            m.contains("soft") || m.contains("tender") || m.contains("affection") || m.contains("lov") -> Triple("🥺", "Soft", Color(0xFFEC4899))
+                                            m.contains("calm") || m.contains("peace") || m.contains("chill") -> Triple("🌙", "Calm", Color(0xFFA78BFA))
+                                            m.contains("sad") || m.contains("hurt") || m.contains("upset") || m.contains("miss") -> Triple("💭", "Low", Color(0xFF60A5FA))
+                                            m.contains("annoy") || m.contains("angry") || m.contains("jealous") -> Triple("⚡", "Fiery", Color(0xFFEF4444))
+                                            m.isNotEmpty() -> Triple("✨", m.replaceFirstChar { it.uppercase() }, Color(0xFFF472B6))
+                                            else -> Triple("✨", "", Color(0xFF8AB4F8))
+                                        }
+                                    }
                                     Box(
-                                        modifier = Modifier.size(28.dp).clip(CircleShape).background(EvaColors.GeminiBrush),
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .then(
+                                                if (uiState.persona == Persona.EVA && evaMoodMeta.second.isNotEmpty())
+                                                    Modifier.border(1.8.dp, evaMoodMeta.third, CircleShape)
+                                                else Modifier
+                                            )
+                                            .clip(CircleShape)
+                                            .background(EvaColors.GeminiBrush),
                                         contentAlignment = Alignment.Center
                                     ) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                                     Spacer(Modifier.width(8.dp))
@@ -359,6 +410,29 @@ fun ChatScreen(
                                                 null -> EvaColors.TextMuted
                                             }
                                             Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                                            if (uiState.persona == Persona.EVA && evaMoodMeta.second.isNotEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(evaMoodMeta.third.copy(alpha = 0.16f))
+                                                        .border(0.8.dp, evaMoodMeta.third.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                                        .clickable {
+                                                            val info = if (evaMoodReason.isNotBlank())
+                                                                "${evaMoodMeta.first} ${evaMoodMeta.second} ($evaMoodIntensity/10) — $evaMoodReason"
+                                                            else
+                                                                "${evaMoodMeta.first} ${evaMoodMeta.second} ($evaMoodIntensity/10)"
+                                                            android.widget.Toast.makeText(context, info, android.widget.Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        "${evaMoodMeta.first} ${evaMoodMeta.second}",
+                                                        color = evaMoodMeta.third,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+                                            }
                                         }
                                         if (uiState.messages.isNotEmpty()) {
                                             Text(
