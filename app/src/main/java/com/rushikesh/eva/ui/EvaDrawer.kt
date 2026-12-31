@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -259,18 +262,56 @@ fun EvaDrawerContent(
                 }
             }
 
-            HorizontalDivider(color = EvaColors.BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = EvaColors.BorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
 
-            DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
-            DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
-            DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
-            DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
-            DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Accounts", onOpenFinance)
-            DrawerFooterItem(Icons.Rounded.Call, "Calls & Contacts", onOpenCalls)
-            DrawerFooterItem(Icons.Rounded.Lock, "Personal Vault", onOpenVault)
-            DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
-            DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
-            DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)
+            var toolsExpanded by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { toolsExpanded = !toolsExpanded }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Extension, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Tools & Modules",
+                        color = EvaColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    if (toolsExpanded) "▲" else "▼",
+                    color = EvaColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            }
+
+            if (toolsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 6.dp)
+                ) {
+                    DrawerFooterItem(Icons.Rounded.PhotoLibrary, if (galleryCount > 0) "Gallery ($galleryCount)" else "Gallery", onOpenGallery)
+                    DrawerFooterItem(Icons.Rounded.Psychology, "${com.rushikesh.eva.config.AppBrandName} Memory (Honcho)", onOpenMemory)
+                    DrawerFooterItem(Icons.Rounded.Extension, if (connectorCount > 0) "MCP Connectors ($connectorCount)" else "MCP Connectors", onOpenConnectors)
+                    DrawerFooterItem(Icons.Rounded.WbSunny, "Daily OS & Briefings", onOpenDailyOs)
+                    DrawerFooterItem(Icons.Rounded.AccountBalanceWallet, "Finance & Accounts", onOpenFinance)
+                    DrawerFooterItem(Icons.Rounded.Call, "Calls & Contacts", onOpenCalls)
+                    DrawerFooterItem(Icons.Rounded.Lock, "Personal Vault", onOpenVault)
+                    DrawerFooterItem(Icons.Rounded.Schedule, "Background Tasks", onOpenTasks)
+                    DrawerFooterItem(Icons.Rounded.PhoneAndroid, "Phone Control & Safety", onOpenPhoneControl)
+                    DrawerFooterItem(Icons.Rounded.History, "Action Audit Logs", onOpenActionLogs)
+                }
+            }
+
             DrawerFooterItem(Icons.Rounded.Settings, "Settings", onOpenSettings)
         }
     }

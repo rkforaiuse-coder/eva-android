@@ -104,6 +104,9 @@ import com.rushikesh.eva.voice.ScreenShareService
 import com.rushikesh.eva.network.PendingApproval
 import com.rushikesh.eva.voice.VoiceCallState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sin
@@ -138,6 +141,31 @@ fun VoiceCallScreen(
     var draft by remember { mutableStateOf("") }
     val snapFlag = remember { AtomicBoolean(false) }
     val transcriptListState = rememberLazyListState()
+    var liveMoodName by remember { mutableStateOf("") }
+    var liveMoodSecret by remember { mutableStateOf(false) }
+    val liveMoodCtx = LocalContext.current
+    val liveMoodClient = remember { com.rushikesh.eva.network.EgAuth.newClientBuilder().build() }
+    val liveMoodGson = remember { com.google.gson.Gson() }
+
+    LaunchedEffect(callState.status) {
+        if (!com.rushikesh.eva.config.AppBrandName.equals("Eva", ignoreCase = true)) return@LaunchedEffect
+        while (true) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val bUrl = com.rushikesh.eva.data.SettingsStore(liveMoodCtx).settingsFlow.first().cleanWorkerUrl().trimEnd('/')
+                    val req = okhttp3.Request.Builder().url("$bUrl/api/eva/mood").get().build()
+                    liveMoodClient.newCall(req).execute().use { r ->
+                        if (r.isSuccessful) {
+                            val js = liveMoodGson.fromJson(r.body?.string().orEmpty(), com.google.gson.JsonObject::class.java)
+                            liveMoodName = js?.get("mood")?.asString.orEmpty()
+                            liveMoodSecret = js?.get("secret_active")?.asBoolean ?: false
+                        }
+                    }
+                }
+            }
+            delay(5000)
+        }
+    }
 
     val screenShareLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -214,23 +242,56 @@ fun VoiceCallScreen(
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(EvaColors.EvaSurface.copy(alpha = 0.8f))
                 ) { Icon(Icons.Rounded.KeyboardArrowDown, "Minimize", tint = EvaColors.TextPrimary) }
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = EvaColors.EvaSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, EvaColors.BorderSubtle)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = EvaColors.EvaSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, EvaColors.BorderSubtle)
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(15.dp))
-                        Text(
-                            text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timerText" else "${com.rushikesh.eva.config.AppBrandName} Live",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = EvaColors.TextPrimary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = EvaColors.EvaPrimary, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = if (callState.status == CallStatus.CONNECTED) "${com.rushikesh.eva.config.AppBrandName} Live • $timerText" else "${com.rushikesh.eva.config.AppBrandName} Live",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = EvaColors.TextPrimary
+                            )
+                        }
+                    }
+                    val liveMoodMeta = remember(liveMoodName, liveMoodSecret) {
+                        val m = liveMoodName.trim().lowercase()
+                        when {
+                            liveMoodSecret -> Triple("🔥", "Intense", Color(0xFFF43F5E))
+                            m.contains("warm") || m.contains("happy") -> Triple("✨", "Warm", Color(0xFF34D399))
+                            m.contains("playful") || m.contains("teas") -> Triple("😜", "Playful", Color(0xFFFBBF24))
+                            m.contains("curious") -> Triple("✨", "Curious", Color(0xFFA78BFA))
+                            m.contains("sulk") || m.contains("hurt") || m.contains("upset") -> Triple("🥺", "Sulking", Color(0xFFFB7185))
+                            m.contains("angry") || m.contains("annoy") -> Triple("😤", "Annoyed", Color(0xFFEF4444))
+                            m.isNotEmpty() -> Triple("✨", liveMoodName.replaceFirstChar { it.uppercase() }, Color(0xFFA78BFA))
+                            else -> Triple("", "", Color.Transparent)
+                        }
+                    }
+                    if (liveMoodMeta.second.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = liveMoodMeta.third.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, liveMoodMeta.third.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "${liveMoodMeta.first} ${liveMoodMeta.second}",
+                                color = liveMoodMeta.third,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.5.dp)
+                            )
+                        }
                     }
                 }
 
