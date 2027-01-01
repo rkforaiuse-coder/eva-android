@@ -209,6 +209,9 @@ class EvaNotificationListener : NotificationListenerService() {
             val needsReview = obj.get("needs_review")?.asBoolean ?: false
             val question = obj.get("review_question")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
 
+            if (txId.isNotBlank()) {
+                FinancePopupActivity.launch(context, txId, amt, merch, txType)
+            }
             if (needsReview && txId.isNotBlank()) {
                 showClarifyNotification(context, txId, amt, question.ifBlank { "₹${amt.toLong()} ($merch) — what was this for?" })
             } else {
