@@ -7,6 +7,8 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -213,6 +215,14 @@ private fun monthKeyFromOffset(offset: Int): Pair<String, String> {
     val label = SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
     return key to label
 }
+
+private fun fmtTxDateOnly(sec: Double): String = try {
+    SimpleDateFormat("dd MMM", Locale.US).format(Date((sec * 1000.0).toLong()))
+} catch (_: Exception) { "--" }
+
+private fun fmtTxClockOnly(sec: Double): String = try {
+    SimpleDateFormat("hh:mm a", Locale.US).format(Date((sec * 1000.0).toLong()))
+} catch (_: Exception) { "--" }
 
 private fun fmtTxTime(sec: Double): String {
     if (sec <= 0.0) return ""
@@ -1051,56 +1061,187 @@ fun FinanceDialog(onDismiss: () -> Unit) {
                                             Text("No transactions for this filter in $monthLabel.", color = EvaColors.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                                         }
                                     } else {
-                                        items(filtered, key = { it.id }) { tx ->
-                                            val amtColor = when (tx.txType) {
-                                                "income" -> EvaColors.Success
-                                                "savings" -> EvaColors.EvaPrimary
-                                                else -> EvaColors.TextPrimary
-                                            }
-                                            val prefix = if (tx.txType == "income") "+" else if (tx.txType == "expense") "-" else ""
+                                        item(key = "tx_table") {
                                             Surface(
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = RoundedCornerShape(12.dp),
                                                 color = EvaColors.EvaSurface,
-                                                border = BorderStroke(1.dp, if (tx.needsReview) Color(0xFFF59E0B).copy(alpha = 0.55f) else EvaColors.BorderSubtle),
+                                                border = BorderStroke(1.dp, EvaColors.BorderSubtle),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(tx.merchant, color = EvaColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Column(modifier = Modifier.fillMaxWidth()) {
+                                                    // Table Header
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(IntrinsicSize.Min)
+                                                            .background(EvaColors.EvaPrimary.copy(alpha = 0.14f))
+                                                            .padding(horizontal = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text("Date", color = EvaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(0.15f).padding(horizontal = 3.dp, vertical = 8.dp))
+                                                        Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle))
+                                                        Text("Time", color = EvaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(0.18f).padding(horizontal = 3.dp, vertical = 8.dp))
+                                                        Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle))
+                                                        Text("Amount", color = EvaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.weight(0.19f).padding(horizontal = 3.dp, vertical = 8.dp))
+                                                        Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle))
+                                                        Text("Note", color = EvaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(0.26f).padding(horizontal = 3.dp, vertical = 8.dp))
+                                                        Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle))
+                                                        Text("Category", color = EvaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(0.22f).padding(horizontal = 3.dp, vertical = 8.dp))
+                                                    }
+                                                    HorizontalDivider(thickness = 1.dp, color = EvaColors.BorderSubtle)
+
+                                                    // Table Rows
+                                                    filtered.forEachIndexed { idx, tx ->
+                                                        val amtColor = when (tx.txType) {
+                                                            "income" -> EvaColors.Success
+                                                            "savings" -> EvaColors.EvaPrimary
+                                                            else -> EvaColors.TextPrimary
+                                                        }
+                                                        val prefix = if (tx.txType == "income") "+" else if (tx.txType == "expense") "-" else ""
+                                                        val isEditing = recatTx?.id == tx.id
+                                                        val rowBg = when {
+                                                            isEditing -> EvaColors.EvaPrimary.copy(alpha = 0.08f)
+                                                            tx.needsReview -> Color(0xFFF59E0B).copy(alpha = 0.08f)
+                                                            idx % 2 == 1 -> Color.White.copy(alpha = 0.025f)
+                                                            else -> Color.Transparent
+                                                        }
+
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(IntrinsicSize.Min)
+                                                                .background(rowBg)
+                                                                .clickable { recatTx = if (isEditing) null else tx }
+                                                                .padding(horizontal = 2.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
                                                             Text(
-                                                                "${tx.category} • ${tx.paymentMode}" + (if (tx.accountHint.isNotBlank()) " (${tx.accountHint})" else ""),
+                                                                fmtTxDateOnly(tx.txTs),
+                                                                color = EvaColors.TextSecondary,
+                                                                fontSize = 10.sp,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Clip,
+                                                                modifier = Modifier.weight(0.15f).padding(horizontal = 3.dp, vertical = 8.dp)
+                                                            )
+                                                            Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle.copy(alpha = 0.6f)))
+                                                            Text(
+                                                                fmtTxClockOnly(tx.txTs),
                                                                 color = EvaColors.TextMuted,
-                                                                fontSize = 12.sp
+                                                                fontSize = 9.5.sp,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Clip,
+                                                                modifier = Modifier.weight(0.18f).padding(horizontal = 3.dp, vertical = 8.dp)
+                                                            )
+                                                            Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle.copy(alpha = 0.6f)))
+                                                            Text(
+                                                                "$prefix${fmtInr(tx.amount)}",
+                                                                color = amtColor,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                fontSize = 10.5.sp,
+                                                                maxLines = 1,
+                                                                textAlign = TextAlign.End,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(0.19f).padding(horizontal = 3.dp, vertical = 8.dp)
+                                                            )
+                                                            Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle.copy(alpha = 0.6f)))
+                                                            Text(
+                                                                if (tx.note.isNotBlank()) tx.note else "+ Add",
+                                                                color = if (tx.note.isNotBlank()) EvaColors.TextPrimary else EvaColors.EvaPrimary.copy(alpha = 0.8f),
+                                                                fontSize = 10.5.sp,
+                                                                lineHeight = 13.sp,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(0.26f).padding(horizontal = 3.dp, vertical = 8.dp)
+                                                            )
+                                                            Box(Modifier.width(1.dp).fillMaxHeight().background(EvaColors.BorderSubtle.copy(alpha = 0.6f)))
+                                                            Text(
+                                                                tx.category,
+                                                                color = EvaColors.TextSecondary,
+                                                                fontSize = 10.sp,
+                                                                lineHeight = 13.sp,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(0.22f).padding(horizontal = 3.dp, vertical = 8.dp)
                                                             )
                                                         }
-                                                        Text("$prefix${fmtInr(tx.amount)}", color = amtColor, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                                    }
-                                                    if (tx.note.isNotBlank()) {
-                                                        Text(tx.note, color = EvaColors.TextSecondary, fontSize = 12.sp)
-                                                    }
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                                        Text("${fmtTxTime(tx.txTs)} • ${tx.source}", color = EvaColors.TextMuted, fontSize = 11.sp)
-                                                        Row {
-                                                            IconButton(onClick = { recatTx = if (recatTx?.id == tx.id) null else tx }, modifier = Modifier.size(28.dp)) {
-                                                                Icon(Icons.Rounded.Edit, "Recategorize", tint = EvaColors.EvaPrimary, modifier = Modifier.size(16.dp))
-                                                            }
-                                                            IconButton(onClick = { deletePath("/api/finance/tx/${tx.id}", "Transaction deleted") }, modifier = Modifier.size(28.dp)) {
-                                                                Icon(Icons.Rounded.Delete, "Delete", tint = EvaColors.TextMuted, modifier = Modifier.size(16.dp))
-                                                            }
-                                                        }
-                                                    }
-                                                    if (recatTx?.id == tx.id) {
-                                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                            QUICK_CATS.forEach { cat ->
-                                                                FinPill(cat.substringBefore(" &"), tx.category == cat) {
-                                                                    val b = JsonObject().apply {
-                                                                        addProperty("category", cat)
-                                                                        addProperty("learn", true)
+
+                                                        // Inline Editable Note + Quick Category + Delete Panel
+                                                        if (isEditing) {
+                                                            var noteDraft by remember(tx.id, tx.note) { mutableStateOf(tx.note) }
+                                                            Column(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .background(Color.Black.copy(alpha = 0.25f))
+                                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Text(
+                                                                        "${tx.merchant} • ${tx.paymentMode}" + (if (tx.accountHint.isNotBlank()) " (${tx.accountHint})" else ""),
+                                                                        color = EvaColors.TextMuted,
+                                                                        fontSize = 11.sp,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    )
+                                                                    IconButton(
+                                                                        onClick = { deletePath("/api/finance/tx/${tx.id}", "Transaction deleted"); recatTx = null },
+                                                                        modifier = Modifier.size(28.dp)
+                                                                    ) {
+                                                                        Icon(Icons.Rounded.Delete, "Delete", tint = EvaColors.Danger, modifier = Modifier.size(16.dp))
                                                                     }
-                                                                    postJson("/api/finance/tx/${tx.id}/clarify", b, "Updated to $cat") { recatTx = null }
+                                                                }
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                ) {
+                                                                    OutlinedTextField(
+                                                                        value = noteDraft,
+                                                                        onValueChange = { noteDraft = it },
+                                                                        placeholder = { Text("Note liha (e.g. Petrol, Dahi)...", color = EvaColors.TextMuted, fontSize = 12.sp) },
+                                                                        singleLine = true,
+                                                                        modifier = Modifier.weight(1f),
+                                                                        colors = OutlinedTextFieldDefaults.colors(
+                                                                            focusedBorderColor = EvaColors.EvaPrimary,
+                                                                            unfocusedBorderColor = EvaColors.BorderSubtle,
+                                                                            focusedTextColor = EvaColors.TextPrimary,
+                                                                            unfocusedTextColor = EvaColors.TextPrimary,
+                                                                            cursorColor = EvaColors.EvaPrimary
+                                                                        )
+                                                                    )
+                                                                    FinPill("Save", true) {
+                                                                        val b = JsonObject().apply {
+                                                                            addProperty("note", noteDraft.trim())
+                                                                            if (tx.category.isNotBlank() && tx.category != "Uncategorized" && tx.category != "Other") {
+                                                                                addProperty("category", tx.category)
+                                                                            }
+                                                                            addProperty("learn", true)
+                                                                        }
+                                                                        postJson("/api/finance/tx/${tx.id}/clarify", b, "Note saved") { recatTx = null }
+                                                                    }
+                                                                }
+                                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                    QUICK_CATS.forEach { cat ->
+                                                                        FinPill(cat.substringBefore(" &"), tx.category == cat) {
+                                                                            val b = JsonObject().apply {
+                                                                                addProperty("category", cat)
+                                                                                addProperty("note", noteDraft.trim())
+                                                                                addProperty("learn", true)
+                                                                            }
+                                                                            postJson("/api/finance/tx/${tx.id}/clarify", b, "Updated to $cat") { recatTx = null }
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
+                                                        }
+
+                                                        if (idx < filtered.lastIndex) {
+                                                            HorizontalDivider(thickness = 0.7.dp, color = EvaColors.BorderSubtle.copy(alpha = 0.7f))
                                                         }
                                                     }
                                                 }
