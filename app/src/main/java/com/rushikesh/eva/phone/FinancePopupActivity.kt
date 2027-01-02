@@ -3,21 +3,22 @@ package com.rushikesh.eva.phone
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.text.InputType
+import android.util.Base64
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Spinner
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import com.google.gson.Gson
@@ -29,15 +30,19 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayOutputStream
 
 class FinancePopupActivity : Activity() {
 
     private lateinit var noteInput: EditText
+    private lateinit var billBtn: Button
     private var txId: String = ""
     private var merchantKey: String = ""
+    private var receiptB64: String = ""
 
     companion object {
         private const val REQ_SPEECH = 701
+        private const val REQ_IMAGE = 702
         private const val PREFS_NAME = "guru_finance_last_notes"
         const val EXTRA_TX_ID = "tx_id"
         const val EXTRA_AMOUNT = "amount"
@@ -45,7 +50,6 @@ class FinancePopupActivity : Activity() {
         const val EXTRA_TX_TYPE = "tx_type"
 
         private val QUICK_OPTIONS = listOf(
-            "Select quick option...",
             "Petrol / CNG",
             "Groceries & Milk",
             "Food & Snacks",
@@ -119,83 +123,91 @@ class FinancePopupActivity : Activity() {
 
         val verb = if (txType.equals("income", true)) "aale" else "spend zale"
         val subtitle = TextView(this).apply {
-            text = "$merchant ($verb)\nHe kashyasathi hote? Select kara, type kara kinva bola:"
+            text = "$merchant ($verb)\nHe kashyasathi hote?"
             setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 13.5f
+            textSize = 14f
             setPadding(0, 6.dp(), 0, 10.dp())
         }
 
-        val inputBg = GradientDrawable().apply {
+        // Single Unified Input Container: [ EditText | ▼ Dropdown | 🎤 Speak ]
+        val unifiedBg = GradientDrawable().apply {
             setColor(Color.parseColor("#1E293B"))
-            cornerRadius = 12.dp().toFloat()
+            cornerRadius = 14.dp().toFloat()
             setStroke(1.dp(), Color.parseColor("#475569"))
         }
 
-        // Predefined Dropdown Spinner
-        val spinnerBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E293B"))
-            cornerRadius = 12.dp().toFloat()
-            setStroke(1.dp(), Color.parseColor("#475569"))
-        }
-
-        val spinnerAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, QUICK_OPTIONS) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                v.setTextColor(if (position == 0) Color.parseColor("#94A3B8") else Color.WHITE)
-                v.textSize = 14.5f
-                v.setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
-                return v
-            }
-
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getDropDownView(position, convertView, parent) as TextView
-                v.setBackgroundColor(Color.parseColor("#1E293B"))
-                v.setTextColor(if (position == 0) Color.parseColor("#94A3B8") else Color.WHITE)
-                v.textSize = 14.5f
-                v.setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
-                return v
-            }
-        }
-
-        val dropdown = Spinner(this).apply {
-            background = spinnerBg
-            adapter = spinnerAdapter
+        val unifiedRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = unifiedBg
+            setPadding(12.dp(), 4.dp(), 6.dp(), 4.dp())
         }
 
         noteInput = EditText(this).apply {
-            hint = "e.g. Petrol, Dudh bhaji, Vada pav..."
+            hint = "Type, ▼ select, or 🎤 speak..."
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(Color.WHITE)
-            textSize = 15f
-            background = inputBg
+            textSize = 14.5f
+            background = null
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
+            setPadding(2.dp(), 10.dp(), 6.dp(), 10.dp())
             if (savedNote.isNotEmpty()) {
                 setText(savedNote)
                 setSelection(savedNote.length)
             }
         }
 
-        var initialSpinnerTrigger = true
-        dropdown.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (initialSpinnerTrigger) {
-                    initialSpinnerTrigger = false
-                    return
-                }
-                if (position > 0) {
-                    val picked = QUICK_OPTIONS[position]
+        val dropBtn = TextView(this).apply {
+            text = "▼"
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
+            setOnClickListener { anchor ->
+                val menu = PopupMenu(this@FinancePopupActivity, anchor)
+                QUICK_OPTIONS.forEachIndexed { idx, label -> menu.menu.add(0, idx, idx, label) }
+                menu.setOnMenuItemClickListener { item ->
+                    val picked = QUICK_OPTIONS[item.itemId]
                     noteInput.setText(picked)
                     noteInput.setSelection(picked.length)
+                    true
                 }
+                menu.show()
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        val micBtn = TextView(this).apply {
+            text = "🎤"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp())
+            setOnClickListener { startVoiceInput() }
+        }
+
+        unifiedRow.addView(noteInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        unifiedRow.addView(dropBtn)
+        unifiedRow.addView(micBtn)
+
+        // Optional Bill Image Button
+        val billBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#1E293B"))
+            cornerRadius = 12.dp().toFloat()
+            setStroke(1.dp(), Color.parseColor("#334155"))
+        }
+        billBtn = Button(this).apply {
+            text = "📷 Add Bill Image (Optional)"
+            isAllCaps = false
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 13f
+            background = billBg
+            setPadding(12.dp(), 9.dp(), 12.dp(), 9.dp())
+            setOnClickListener { pickBillImage() }
         }
 
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 14.dp(), 0, 0)
+            setPadding(0, 12.dp(), 0, 0)
         }
 
         fun styledBtn(label: String, bgHex: String, textHex: String = "#FFFFFF"): Button {
@@ -207,15 +219,12 @@ class FinancePopupActivity : Activity() {
                 text = label
                 isAllCaps = false
                 setTextColor(Color.parseColor(textHex))
-                textSize = 13.5f
+                textSize = 14f
                 background = bg
                 setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
             }
         }
 
-        val speakBtn = styledBtn("🎤 Speak", "#7C3AED").apply {
-            setOnClickListener { startVoiceInput() }
-        }
         val skipBtn = styledBtn("Skip", "#334155", "#CBD5E1").apply {
             setOnClickListener { finish() }
         }
@@ -223,7 +232,7 @@ class FinancePopupActivity : Activity() {
             setOnClickListener {
                 val txt = noteInput.text.toString().trim()
                 if (txt.isEmpty()) {
-                    Toast.makeText(this@FinancePopupActivity, "Kahi tari note taka, select kara kinva bola", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FinancePopupActivity, "Note taka, ▼ select kara kinva 🎤 bola", Toast.LENGTH_SHORT).show()
                 } else {
                     if (merchantKey.isNotEmpty() && merchantKey != "unknown" && merchantKey != "upi") {
                         prefs.edit().putString("note_$merchantKey", txt).apply()
@@ -235,11 +244,8 @@ class FinancePopupActivity : Activity() {
             }
         }
 
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = 8.dp()
-        }
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8.dp() }
         val lpLast = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        btnRow.addView(speakBtn, lp)
         btnRow.addView(skipBtn, lp)
         btnRow.addView(saveBtn, lpLast)
 
@@ -254,10 +260,10 @@ class FinancePopupActivity : Activity() {
             }
             card.addView(hintTag)
         }
-        card.addView(dropdown, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        card.addView(unifiedRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = 10.dp()
         })
-        card.addView(noteInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(billBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val cardLp = FrameLayout.LayoutParams(
@@ -286,6 +292,19 @@ class FinancePopupActivity : Activity() {
         }
     }
 
+    private fun pickBillImage() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent.createChooser(intent, "Select Bill Image"), REQ_IMAGE)
+        }.onFailure {
+            Toast.makeText(this, "Image picker available nahiye", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -294,6 +313,29 @@ class FinancePopupActivity : Activity() {
             if (spoken.isNotEmpty()) {
                 noteInput.setText(spoken)
                 noteInput.setSelection(spoken.length)
+            }
+        } else if (requestCode == REQ_IMAGE && resultCode == RESULT_OK) {
+            val uri: Uri? = data?.data
+            if (uri != null) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        val bmp = BitmapFactory.decodeStream(stream)
+                        if (bmp != null) {
+                            val maxDim = 1024
+                            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height))
+                            val resized = if (scale < 1f) {
+                                Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+                            } else bmp
+                            val out = ByteArrayOutputStream()
+                            resized.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                            receiptB64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                            billBtn.text = "✅ Bill Image Attached (Tap to change)"
+                            billBtn.setTextColor(Color.parseColor("#34D399"))
+                        }
+                    }
+                }.onFailure {
+                    Toast.makeText(this, "Image load failed", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -307,6 +349,7 @@ class FinancePopupActivity : Activity() {
                     addProperty("note", noteText)
                     addProperty("category", "")
                     addProperty("learn", true)
+                    if (receiptB64.isNotEmpty()) addProperty("receipt_b64", receiptB64)
                 }.toString()
                 val req = Request.Builder()
                     .url("$base/api/finance/tx/$txId/clarify")

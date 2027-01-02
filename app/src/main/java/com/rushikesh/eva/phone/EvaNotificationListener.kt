@@ -211,6 +211,31 @@ class EvaNotificationListener : NotificationListenerService() {
 
             if (txId.isNotBlank()) {
                 FinancePopupActivity.launch(context, txId, amt, merch, txType)
+                ensureFinanceChannels(context)
+                val popIntent = Intent(context, FinancePopupActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    putExtra(FinancePopupActivity.EXTRA_TX_ID, txId)
+                    putExtra(FinancePopupActivity.EXTRA_AMOUNT, amt)
+                    putExtra(FinancePopupActivity.EXTRA_MERCHANT, merch)
+                    putExtra(FinancePopupActivity.EXTRA_TX_TYPE, txType)
+                }
+                val popPi = PendingIntent.getActivity(
+                    context, 6200 + (txId.hashCode() and 0x1FF), popIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val popNotif = NotificationCompat.Builder(context, FIN_REVIEW_CHANNEL)
+                    .setSmallIcon(com.rushikesh.eva.R.drawable.ic_eg_notif)
+                    .setColor(0xFF38BDF8.toInt())
+                    .setContentTitle("${com.rushikesh.eva.config.AppBrandName} Finance • ₹${amt.toLong()}")
+                    .setContentText("Tap to add note for $merch")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_CALL)
+                    .setFullScreenIntent(popPi, true)
+                    .setContentIntent(popPi)
+                    .setAutoCancel(true)
+                    .build()
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                    .notify(6200 + (txId.hashCode() and 0x1FF), popNotif)
             }
             if (needsReview && txId.isNotBlank()) {
                 showClarifyNotification(context, txId, amt, question.ifBlank { "₹${amt.toLong()} ($merch) — what was this for?" })
